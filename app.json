@@ -18,7 +18,11 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.kylelin.culturetracker"
+      "package": "com.kylelin.culturetracker",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.CAMERA"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -42,6 +46,20 @@
     },
     "runtimeVersion": {
       "policy": "appVersion"
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "2ca574b6-55be-433e-b42e-347f9e53198f"
+      }
+    },
+    "owner": "kylelind",
+    "updates": {
+      "url": "https://u.expo.dev/2ca574b6-55be-433e-b42e-347f9e53198f"
     }
   }
 }
