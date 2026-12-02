@@ -28,3 +28,26 @@ export function isAlreadyUploaded(error: unknown): boolean {
   const e = error as { statusCode?: string | number; message?: string } | null;
   return String(e?.statusCode) === '409' || /already exists/i.test(e?.message ?? '');
 }
+
+const CONTAMINANT_LABEL: Record<string, string> = {
+  none: 'Looks clean',
+  trichoderma: 'Trichoderma',
+  cobweb_mold: 'Cobweb mold',
+  other_mold: 'Other mold',
+  bacteria: 'Bacteria',
+  yeast: 'Yeast',
+  unclear: "Can't tell",
+};
+
+/** A suggestion's contaminant in words. */
+export const contaminantLabel = (key: string | undefined) => CONTAMINANT_LABEL[key ?? ''] ?? 'Unclear';
+
+/** Whether a suggestion names a contaminant (so confirming it can lead to marking the culture). */
+export const namesContaminant = (key: string | undefined) => !!key && key !== 'none' && key !== 'unclear';
+
+/** "Possible Trichoderma · 73%", or "Looks clean · 80%" in plain words. */
+export function suggestionTitle(contaminant: string | undefined, confidence: number | undefined): string {
+  const pct = typeof confidence === 'number' ? ` · ${Math.round(confidence * 100)}%` : '';
+  if (!namesContaminant(contaminant)) return `${contaminantLabel(contaminant)}${pct}`;
+  return `Possible ${contaminantLabel(contaminant)}${pct}`;
+}

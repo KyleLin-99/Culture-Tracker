@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(18);
+select plan(22);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.com'),
@@ -93,8 +93,24 @@ select throws_ok(
   '23503', null, 'B can''t put a media batch on A''s sterilization run');
 select is((select count(*)::int from public.contamination_trace()), 0, 'the trace never includes another lab''s cultures');
 
+-- AI suggestions: A has a photo with a suggestion; B can't read, add to or answer it.
+select tests.sign_in('00000000-0000-0000-0000-00000000000a');
+insert into public.events (id, account_id, item_id, type, photo_key)
+select '50000000-0000-0000-0000-00000000000a', account_id, '30000000-0000-0000-0000-00000000000a', 'photo', account_id || '/a.jpg'
+from public.members;
+do $$ begin perform public.save_photo_analysis(
+  (select account_id from public.members), '50000000-0000-0000-0000-00000000000a', 'contamination', '{}', 'm', 'v1'); end $$;
+select tests.sign_in('00000000-0000-0000-0000-00000000000b');
+select is((select count(*)::int from public.photo_analyses), 0, 'B can''t see A''s AI suggestions');
+select is((select count(*)::int from public.ai_usage), 0, 'B can''t see A''s AI usage');
+select throws_ok(
+  $$ select public.save_photo_analysis((select id from public.accounts where name = 'Lab B'),
+       '50000000-0000-0000-0000-00000000000a', 'contamination', '{}', 'm', 'v1') $$,
+  'P0002', 'Photo not found', 'B can''t add a suggestion to A''s photo');
+
 -- Signed out: no access at all.
 set local role anon;
+select throws_ok($$ select public.reserve_ai_call(gen_random_uuid(), 'contamination') $$, '42501', null, 'signed-out users can''t reserve an AI call');
 select throws_ok($$ select count(*) from public.items $$, '42501', null, 'signed-out users can''t read anything');
 
 select * from finish();
