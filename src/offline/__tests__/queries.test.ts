@@ -442,3 +442,37 @@ describe('listTechniqueChanges', () => {
     db.close();
   });
 });
+
+// itemEvents() is the phone's version of the item's event select in src/lib/api.ts:
+// photo entries carry photo_key (as the server returns it) plus the phone-only local_uri.
+describe('itemEvents with photos', () => {
+  it('returns photo_key for synced photos and local_uri only while the file is still on the phone', async () => {
+    const db = await openTestDb();
+    await migrate(db);
+    const lab = standardLab();
+    const ev = (id: string, type: string, at: string, photoKey: string | null) => ({
+      id, account_id: ACCOUNT, item_id: 'id-S-2', type, occurred_at: at, note: null, contam_type: null, photo_key: photoKey,
+      created_at: tick(), updated_at: tick(), deleted_at: null as string | null,
+    });
+    lab.events.push(
+      ev('p-synced', 'photo', '2026-11-20T10:00:00Z', `${ACCOUNT}/p-synced.jpg`),
+      ev('p-removed', 'photo', '2026-11-20T11:00:00Z', `${ACCOUNT}/p-removed.jpg`),
+      ev('n1', 'note', '2026-11-20T12:00:00Z', null),
+    );
+    lab.events.find((e) => e.id === 'p-removed')!.deleted_at = '2026-11-21T00:00:00Z';
+    await pull(db, fakeRemote(lab).remote, { accountId: ACCOUNT, historyFrom: '2025-11-23' });
+    await db.run(
+      `insert into events (id, account_id, item_id, type, occurred_at, photo_key, local_uri, created_at, updated_at, local_pending)
+       values ('p-local', ?, 'id-S-2', 'photo', '2026-11-22T10:00:00Z', ?, 'file:///p.jpg', '2026-11-22T10:00:00Z', '2026-11-22T10:00:00Z', 1)`,
+      [ACCOUNT, `${ACCOUNT}/p-local.jpg`],
+    );
+
+    const rows = await localQueries(db).itemEvents('id-S-2');
+    expect(rows.map((e) => [e.id, e.photo_key ?? null, e.local_uri ?? null])).toEqual([
+      ['p-local', `${ACCOUNT}/p-local.jpg`, 'file:///p.jpg'],
+      ['n1', null, null],
+      ['p-synced', `${ACCOUNT}/p-synced.jpg`, null], // the removed photo is hidden, like the server
+    ]);
+    db.close();
+  });
+});

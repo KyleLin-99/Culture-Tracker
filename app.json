@@ -33,6 +33,14 @@
     "plugins": [
       "expo-router",
       [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Culture Tracker uses the camera to photograph your cultures.",
+          "photosPermission": "Culture Tracker reads photos you choose to add to a culture.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "Culture Tracker uses the camera to scan the QR codes on your culture labels.",

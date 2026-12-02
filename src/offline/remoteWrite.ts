@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { isAlreadyUploaded, PHOTO_BUCKET } from '@/domain/photos';
+
 import type { WriteRemote } from './outbox';
 import type { RemoteRow } from './tables';
 
@@ -10,7 +12,13 @@ function unwrap<T>({ data, error }: { data: T | null; error: unknown }): T {
 
 // Sends queued phone changes through the idempotent server functions in
 // supabase/migrations/*_offline_writes.sql.
-export const createWriteRemote = (supabase: SupabaseClient): WriteRemote => ({
+/** How photo files are read and cleaned up: expo-file-system on a phone, faked in tests. */
+export type PhotoFiles = {
+  read(uri: string): Promise<ArrayBuffer>;
+  remove(uri: string): Promise<void>;
+};
+
+export const createWriteRemote = (supabase: SupabaseClient, files?: PhotoFiles): WriteRemote => ({
   async applyItems(items) {
     // generation and origin_number are worked out by the server; don't send them.
     const payload = items.map(({ generation: _g, origin_number: _o, ...rest }) => rest);
@@ -67,6 +75,29 @@ export const createWriteRemote = (supabase: SupabaseClient): WriteRemote => ({
         p_note: c.note,
       }),
     ) as RemoteRow;
+  },
+
+  async applyPhoto(p) {
+    if (!files) throw new Error('Photos can only be sent from the app');
+    const bytes = await files.read(p.local_uri);
+    const { error } = await supabase.storage.from(PHOTO_BUCKET).upload(p.photo_key, bytes, { contentType: 'image/jpeg', upsert: false });
+    // A retry after a dropped connection finds the file already there: that's fine.
+    if (error && !isAlreadyUploaded(error)) throw error;
+    const row = unwrap(
+      await supabase.rpc('apply_photo', {
+        p_id: p.id,
+        p_item_id: p.item_id,
+        p_photo_key: p.photo_key,
+        p_note: p.note,
+        p_occurred_at: p.occurred_at,
+      }),
+    ) as RemoteRow;
+    await files.remove(p.local_uri);
+    return row;
+  },
+
+  async removePhoto(id) {
+    return unwrap(await supabase.rpc('remove_photo', { p_id: id })) as RemoteRow;
   },
 
   async removeCheck(id) {

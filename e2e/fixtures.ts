@@ -7,6 +7,9 @@ export const USER_ID = '00000000-0000-4000-8000-00000000000a';
 export const ACCOUNT_ID = '00000000-0000-4000-8000-0000000000ac';
 export const STRAIN_ID = '00000000-0000-4000-8000-000000000051';
 const MADE_ON = '2026-11-23';
+/** A 1 x 1 pixel PNG: stands in for a photo. */
+export const PNG_1X1 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 type Row = Record<string, unknown> & { id: string; code: string; parent_id: string | null };
 
@@ -184,6 +187,10 @@ export type Lab = {
     /** The person is the only owner of a lab with other people, so deletion is refused. */
     deletionBlocked: boolean;
   };
+  /** Feature flags that are on for the signed-in person (my_flags). */
+  flags: string[];
+  /** Files the app uploaded to the photo bucket, by path. */
+  uploads: string[];
   /** Every RPC call the app made: function name and request body. */
   rpcCalls: { fn: string; body: Record<string, unknown> }[];
 };
@@ -356,12 +363,40 @@ async function mockSupabase(page: Page, lab: Lab) {
       return json(runId ? [...found].sort((a, b) => String(a.code).localeCompare(String(b.code))) : found);
     }
 
+    // Photo storage: signed addresses, the image itself, and uploads.
+    if (path === '/storage/v1/object/sign/culture-photos' && req.method() === 'POST') {
+      const { paths } = (req.postDataJSON() ?? { paths: [] }) as { paths: string[] };
+      return json(paths.map((p) => ({ error: null, path: p, signedURL: `/object/sign/culture-photos/${p}?token=t` })));
+    }
+    if (path.startsWith('/storage/v1/object/sign/culture-photos/')) {
+      return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(PNG_1X1, 'base64') });
+    }
+    if (path.startsWith('/storage/v1/object/culture-photos/') && req.method() === 'POST') {
+      lab.uploads.push(decodeURIComponent(path.slice('/storage/v1/object/culture-photos/'.length)));
+      return json({ Key: path });
+    }
+
     if (path.startsWith('/rest/v1/rpc/')) {
       const fn = path.slice('/rest/v1/rpc/'.length);
       const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
       lab.rpcCalls.push({ fn, body });
 
       if (fn === 'signup_status') return json(lab.status);
+      if (fn === 'my_flags') return json(lab.flags);
+      if (fn === 'apply_photo') {
+        const row = {
+          id: body.p_id, account_id: ACCOUNT_ID, item_id: body.p_item_id, type: 'photo', note: body.p_note, contam_type: null,
+          photo_key: body.p_photo_key, occurred_at: body.p_occurred_at, deleted_at: null,
+        };
+        lab.events.push(row);
+        return json(row);
+      }
+      if (fn === 'remove_photo') {
+        const e = lab.events.find((x) => x.id === body.p_id);
+        if (!e) return json({ message: 'Photo not found', code: 'P0002' }, 400);
+        e.deleted_at = new Date().toISOString();
+        return json(e);
+      }
       if (fn === 'join_waitlist') {
         lab.waitlist.push(String(body.p_email).trim().toLowerCase());
         return json(null);
@@ -562,7 +597,7 @@ async function mockSupabase(page: Page, lab: Lab) {
  */
 export const test = base.extend<{ lab: Lab; signedIn: Page }>({
   lab: async ({}, use) => {
-    await use({ items: seedItems(), ...seedRecords(), statsRows: [], members: seedMembers(), strains: seedStrains(), invites: [], shareLinks: [], settings: null, checks: seedChecks(), recipes: seedRecipes(), events: seedEvents(), relabels: [], techniqueChanges: [], inserts: [], rpcCalls: [], status: { open: true, min_app_version: '0.0.0', message: '' }, waitlist: [], admin: { isAdmin: false, users: [], waitlist: [], audit: [], flags: [], feedback: [], deletion: null, deletionBlocked: false } });
+    await use({ items: seedItems(), ...seedRecords(), statsRows: [], members: seedMembers(), strains: seedStrains(), invites: [], shareLinks: [], settings: null, checks: seedChecks(), recipes: seedRecipes(), events: seedEvents(), relabels: [], techniqueChanges: [], inserts: [], rpcCalls: [], status: { open: true, min_app_version: '0.0.0', message: '' }, waitlist: [], flags: [], uploads: [], admin: { isAdmin: false, users: [], waitlist: [], audit: [], flags: [], feedback: [], deletion: null, deletionBlocked: false } });
   },
   page: async ({ page, lab }, use) => {
     await mockSupabase(page, lab);

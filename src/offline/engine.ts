@@ -3,6 +3,7 @@ import * as Crypto from 'expo-crypto';
 import { AppState } from 'react-native';
 
 import { daysAgoLocal } from '@/domain/cultureCode';
+import { deletePhotoFile, readPhoto } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 
 import { openLocalDb } from './openDb';
@@ -23,7 +24,7 @@ import { localWriter as makeWriter, type LocalWriter } from './writer';
 export const HISTORY_DAYS = 365;
 const SYNC_EVERY_MS = 2 * 60 * 1000;
 const supabaseRemote = createRemote(supabase);
-const supabaseWrite = createWriteRemote(supabase);
+const supabaseWrite = createWriteRemote(supabase, { read: readPhoto, remove: deletePhotoFile });
 
 let dbPromise: Promise<SqlDb | null> | null = null;
 let accountId: string | null = null;

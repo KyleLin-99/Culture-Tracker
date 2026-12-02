@@ -167,7 +167,7 @@ export function localQueries(db: SqlDb) {
 
     async itemEvents(itemId: string): Promise<ItemEvent[]> {
       return db.all<ItemEvent>(
-        `select id, type, occurred_at, note, contam_type from events
+        `select id, type, occurred_at, note, contam_type, photo_key, local_uri from events
          where item_id = ? and deleted_at is null order by occurred_at desc`,
         [itemId],
       );
