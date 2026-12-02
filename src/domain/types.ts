@@ -199,3 +199,15 @@ export type TechniqueChange = {
   note: string | null;
   created_at: string;
 };
+
+/** What Claude suggested about a plate photo, and the grower's answer. */
+export type PhotoAnalysis = {
+  id: string;
+  event_id: string;
+  kind: 'contamination' | 'colonization';
+  result: { contaminant?: string; confidence?: number; notes?: string; [key: string]: unknown };
+  model: string;
+  prompt_version: string;
+  verdict: 'confirmed' | 'rejected' | null;
+  created_at: string;
+};

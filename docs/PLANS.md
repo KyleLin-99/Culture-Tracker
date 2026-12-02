@@ -20,6 +20,7 @@ Three separate ideas, so they never get tangled:
 | Active share links | 3 | 25 | 100 | unlimited |
 | Pending invites | 5 | 25 | 100 | unlimited |
 | Photos per lab (removed ones don't count) | 300 | 3,000 | 20,000 | unlimited |
+| AI photo readings per person per day (rolling 24 h) | 5 | 30 | 100 | 200 |
 
 How they are enforced (`supabase/migrations/*_plans_and_limits.sql`):
 

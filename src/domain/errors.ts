@@ -15,6 +15,7 @@ const LIMIT_LABEL: Record<string, string> = {
   pending_invites: 'pending invites',
   feedback_per_day: 'feedback messages a day',
   photos: 'photos',
+  ai_calls_per_day: 'AI readings a day',
 };
 
 /** "limit_reached:strains:25" from the database, as a sentence. */
@@ -22,7 +23,10 @@ function limitMessage(raw: string): string | null {
   const m = /limit_reached:([a-z_]+):(\d+)/.exec(raw);
   if (!m) return null;
   const what = LIMIT_LABEL[m[1]] ?? m[1].replace(/_/g, ' ');
-  return `You've reached your plan's limit for ${what} (${m[2]}). Remove one you no longer need, or ask the app's owner about a bigger plan.`;
+  const next = m[1].endsWith('_per_day')
+    ? 'Try again tomorrow, or ask the app\'s owner about a bigger plan.'
+    : 'Remove one you no longer need, or ask the app\'s owner about a bigger plan.';
+  return `You've reached your plan's limit for ${what} (${m[2]}). ${next}`;
 }
 
 /**
