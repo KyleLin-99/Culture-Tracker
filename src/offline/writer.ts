@@ -1,9 +1,10 @@
 // Changes made on the phone: applied to the local copy straight away (so the
 // screen shows them, signal or not) and queued for the server.
 
+import { photoKey } from '@/domain/photos';
 import type { Item, Medium } from '@/domain/types';
 
-import { dropQueued, enqueue, type LocalCheck, type LocalEvent, pendingChanges, replaceQueued } from './outbox';
+import { dropQueued, enqueue, type LocalCheck, type LocalEvent, type LocalPhoto, pendingChanges, replaceQueued } from './outbox';
 import { planBackups, planOrigin, planTransfers, type PlannedItem } from './planner';
 import type { SqlDb } from './sql';
 
@@ -261,6 +262,55 @@ export function localWriter(deps: WriterDeps) {
         await db.run('update colonization_checks set deleted_at = ?, local_pending = 1 where id = ?', [at, id]);
         await enqueue(db, { op: 'remove_check', summary: `Removed check on ${c.code ?? 'a culture'}`, id, prev_deleted_at: null }, at);
       });
+    },
+
+    /** Saves a photo entry now and queues the upload. `localUri` is the file kept on the phone. */
+    async addPhoto(accountId: string, itemId: string, localUri: string, note?: string): Promise<LocalPhoto> {
+      const item = await db.first<{ code: string }>('select code from items where id = ? and deleted_at is null', [itemId]);
+      if (!item) throw new Error('Culture not found');
+      const at = deps.now();
+      const id = deps.newId();
+      const photo: LocalPhoto = {
+        id, item_id: itemId, photo_key: photoKey(accountId, id), note: note?.trim() || null, occurred_at: at, local_uri: localUri,
+      };
+      await db.transaction(async () => {
+        await db.run(
+          `insert into events (id, account_id, item_id, type, occurred_at, note, photo_key, local_uri, created_at, updated_at, local_pending)
+           values (?, ?, ?, 'photo', ?, ?, ?, ?, ?, ?, 1)`,
+          [id, accountId, itemId, at, photo.note, photo.photo_key, localUri, at, at],
+        );
+        await enqueue(db, { op: 'photo', summary: `Photo of ${item.code}`, photo }, at);
+      });
+      return photo;
+    },
+
+    /**
+     * Removes a photo entry. One still waiting to upload is simply dropped; the
+     * returned address is its file on the phone, for the caller to delete.
+     */
+    async removePhoto(id: string): Promise<{ discardedUri: string | null }> {
+      const e = await db.first<{ type: string; deleted_at: string | null; local_uri: string | null; code: string | null }>(
+        'select e.type, e.deleted_at, e.local_uri, i.code from events e left join items i on i.id = e.item_id where e.id = ?',
+        [id],
+      );
+      // Same messages as remove_photo() on the server.
+      if (!e) throw new Error('Photo not found');
+      if (e.type !== 'photo') throw new Error('Only photos can be removed this way');
+      if (e.deleted_at) return { discardedUri: null };
+      const at = deps.now();
+      let discardedUri: string | null = null;
+      await db.transaction(async () => {
+        const queued = (await pendingChanges(db, 'photo')).find((q) => q.change.op === 'photo' && q.change.photo.id === id);
+        if (queued) {
+          await dropQueued(db, queued.seq);
+          await db.run('delete from events where id = ? and local_pending = 1', [id]);
+          discardedUri = e.local_uri;
+          return;
+        }
+        await db.run('update events set deleted_at = ?, local_pending = 1 where id = ?', [at, id]);
+        await enqueue(db, { op: 'remove_photo', summary: `Removed photo on ${e.code ?? 'a culture'}`, id, prev_deleted_at: null }, at);
+      });
+      return { discardedUri };
     },
 
     async createStrain(accountId: string, name: string, species: string) {

@@ -105,6 +105,10 @@ export type ItemEvent = {
   occurred_at: string;
   note: string | null;
   contam_type: string | null;
+  /** Photo entries only: the file in the private bucket. */
+  photo_key?: string | null;
+  /** A photo still waiting to upload: its file on this phone. */
+  local_uri?: string | null;
 };
 
 /** How far a culture had grown on a day: percent of the plate and/or colony radius. */

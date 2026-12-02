@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { useMembership } from '@/auth/AuthProvider';
 import { setCurrentLab } from '@/lib/api';
+import { FlagsProvider } from '@/lib/flags';
 import { startSync } from '@/offline/engine';
 import { HomeButton } from '@/ui/HomeButton';
 import { SyncIndicator } from '@/ui/SyncIndicator';
@@ -33,6 +34,7 @@ export default function AppLayout() {
   }, [account_id, initials, role]);
 
   return (
+    <FlagsProvider>
     <Stack
       screenOptions={({ route }) => ({
         headerStyle: { backgroundColor: colors.bg },
@@ -75,5 +77,6 @@ export default function AppLayout() {
       <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe' }} />
       <Stack.Screen name="recipes/edit" options={{ title: 'Recipe' }} />
     </Stack>
+    </FlagsProvider>
   );
 }

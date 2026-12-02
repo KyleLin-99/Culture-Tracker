@@ -448,3 +448,48 @@ describe('technique changes', () => {
     expect((await localQueries(db).listTechniqueChanges()).map((c) => c.title)).toEqual(['Other lab flow hood']);
   });
 });
+
+describe('photos', () => {
+  const photoRow = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, account_id: ACCOUNT, item_id: 'id-S-2', type: 'photo', occurred_at: '2026-11-22T10:00:00Z', note: null, contam_type: null,
+    photo_key: `${ACCOUNT}/${id}.jpg`, created_at: tick(), updated_at: tick(), deleted_at: null, ...extra,
+  });
+
+  it('schema step 9 upgrades a phone on version 8: keeps its events and pending changes, and adds local_uri', async () => {
+    const old = await openTestDb();
+    await migrate(old, 8);
+    const lab = standardLab();
+    lab.events.push({ ...photoRow('p-old'), type: 'note', photo_key: null, note: 'before' });
+    await insertAsOldPhone(old, 'items', lab.items.slice(0, 3));
+    await insertAsOldPhone(old, 'events', lab.events);
+    await setMeta(old, 'account_id', ACCOUNT);
+    await setMeta(old, 'first_pull_done', '1');
+    await old.run("insert into outbox (op, payload, created_at) values ('status', '{}', '2026-11-23T12:00:00Z')");
+    expect((await old.all<{ name: string }>('pragma table_info(events)')).map((c) => c.name)).not.toContain('local_uri');
+
+    await migrate(old);
+    expect((await old.first<{ user_version: number }>('pragma user_version'))!.user_version).toBe(SCHEMA_VERSION);
+    expect((await old.first<{ n: number }>('select count(*) as n from outbox'))!.n).toBe(1);
+    expect((await old.first<{ n: number }>('select count(*) as n from items'))!.n).toBe(3);
+    expect((await localQueries(old).itemEvents('id-S-2')).map((e) => [e.id, e.note, e.local_uri ?? null])).toEqual([['p-old', 'before', null]]);
+    old.close();
+  });
+
+  // A pull must not wipe the file path of a photo that has not uploaded yet, or the
+  // photo would vanish from the screen and the upload would have nothing to send.
+  it('a pull while a photo is waiting to upload keeps its local file', async () => {
+    await db.run(
+      `insert into events (id, account_id, item_id, type, occurred_at, photo_key, local_uri, created_at, updated_at, local_pending)
+       values ('p-wait', ?, 'id-S-2', 'photo', '2026-11-22T10:00:00Z', ?, 'file:///wait.jpg', '2026-11-22T10:00:00Z', '2026-11-22T10:00:00Z', 1)`,
+      [ACCOUNT, `${ACCOUNT}/p-wait.jpg`],
+    );
+    const lab = standardLab();
+    lab.events.push(photoRow('p-wait', { note: 'server copy' }), photoRow('p-other'));
+    await pull(db, fakeRemote(lab).remote, { accountId: ACCOUNT, historyFrom: HISTORY_FROM });
+
+    const rows = await localQueries(db).itemEvents('id-S-2');
+    expect(rows.find((e) => e.id === 'p-wait')).toMatchObject({ local_uri: 'file:///wait.jpg', note: null });
+    expect(rows.find((e) => e.id === 'p-other')).toMatchObject({ photo_key: `${ACCOUNT}/p-other.jpg` });
+    expect((await db.first<{ local_pending: number }>("select local_pending from events where id = 'p-wait'"))!.local_pending).toBe(1);
+  });
+});
