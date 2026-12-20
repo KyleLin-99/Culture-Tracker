@@ -132,7 +132,11 @@ select throws_ok(
 -- Storage: the private bucket follows lab membership
 -- ---------------------------------------------------------------------------
 
+-- Storage hides its bucket list from app users, so look as the admin.
+reset role;
 select is((select public from storage.buckets where id = 'culture-photos'), false, 'the photo bucket is private');
+set local role authenticated;
+select tests.sign_in('00000000-0000-0000-0000-00000000000a');
 select is(private.photo_account((select val from tests.v where k = 'a') || '/40000000-0000-0000-0000-000000000004.jpg'),
   (select val::uuid from tests.v where k = 'a'), 'the lab is read from the file path');
 select is(private.photo_account('not-a-lab/x.jpg'), null, 'a path that doesn''t start with a lab id belongs to nobody');
