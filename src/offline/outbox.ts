@@ -30,6 +30,17 @@ export type LocalCheck = {
   note: string | null;
 };
 
+/** A photo as the phone saved it: the file stays on the phone until it has been uploaded. */
+export type LocalPhoto = {
+  id: string;
+  item_id: string;
+  /** Where the file will live in the private bucket: <lab id>/<id>.jpg. */
+  photo_key: string;
+  note: string | null;
+  occurred_at: string;
+  local_uri: string;
+};
+
 export type OutboxOp =
   | { op: 'items'; summary: string; items: PlannedItem[]; event: LocalEvent | null }
   | {
@@ -56,6 +67,8 @@ export type OutboxOp =
       prev_note: string | null;
       prev_deleted_at: string | null;
     }
+  | { op: 'photo'; summary: string; photo: LocalPhoto }
+  | { op: 'remove_photo'; summary: string; id: string; prev_deleted_at: string | null }
   | { op: 'check'; summary: string; check: LocalCheck }
   | { op: 'remove_check'; summary: string; id: string; prev_deleted_at: string | null };
 
@@ -67,6 +80,9 @@ export interface WriteRemote {
   insertStrain(strain: Extract<OutboxOp, { op: 'strain' }>['strain']): Promise<RemoteRow | null>;
   resolveRelabel(id: string, resolvedAt: string): Promise<RemoteRow | null>;
   editNote(op: Extract<OutboxOp, { op: 'note' }>): Promise<RemoteRow>;
+  /** Uploads the file (if it isn't already there), saves the history entry, then deletes the phone's copy. */
+  applyPhoto(photo: LocalPhoto): Promise<RemoteRow>;
+  removePhoto(id: string): Promise<RemoteRow>;
   applyCheck(check: LocalCheck): Promise<RemoteRow>;
   removeCheck(id: string): Promise<RemoteRow>;
 }
@@ -145,6 +161,13 @@ async function send(db: SqlDb, remote: WriteRemote, op: OutboxOp): Promise<void>
     case 'note':
       await upsertRows(db, 'events', [await remote.editNote(op)], true);
       return;
+    case 'photo':
+      await upsertRows(db, 'events', [await remote.applyPhoto(op.photo)], true);
+      await db.run('update events set local_uri = null where id = ?', [op.photo.id]);
+      return;
+    case 'remove_photo':
+      await upsertRows(db, 'events', [await remote.removePhoto(op.id)], true);
+      return;
     case 'check':
       await upsertRows(db, 'colonization_checks', [await remote.applyCheck(op.check)], true);
       return;
@@ -163,6 +186,8 @@ function createdIds(op: OutboxOp): string[] {
       return [op.strain.id];
     case 'event':
       return [op.event.id];
+    case 'photo':
+      return [op.photo.id];
     case 'check':
       return [op.check.id];
     default:
@@ -183,6 +208,10 @@ function dependsOn(op: OutboxOp, ids: Set<string>): boolean {
       return ids.has(op.event.item_id);
     case 'note':
       return ids.has(op.event_id);
+    case 'photo':
+      return ids.has(op.photo.item_id);
+    case 'remove_photo':
+      return ids.has(op.id);
     case 'check':
       return ids.has(op.check.item_id);
     case 'remove_check':
@@ -224,6 +253,12 @@ async function undo(db: SqlDb, op: OutboxOp): Promise<void> {
         op.prev_deleted_at,
         op.event_id,
       ]);
+      return;
+    case 'photo':
+      await db.run('delete from events where id = ? and local_pending = 1', [op.photo.id]);
+      return;
+    case 'remove_photo':
+      await db.run('update events set deleted_at = ?, local_pending = 0 where id = ?', [op.prev_deleted_at, op.id]);
       return;
     case 'check':
       await db.run('delete from colonization_checks where id = ? and local_pending = 1', [op.check.id]);

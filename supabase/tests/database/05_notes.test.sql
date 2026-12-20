@@ -52,7 +52,7 @@ select throws_ok(
   'P0001', 'Only notes can be edited or removed', 'a direct update can''t change a transfer entry');
 select throws_ok(
   $$ update public.events set deleted_at = now() where type = 'transferred' $$,
-  'P0001', 'Only notes can be edited or removed', '... or remove it');
+  'P0001', 'Only notes and photos can be removed', '... or remove it');
 select throws_ok(
   $$ update public.events set type = 'checked' where id = '30000000-0000-0000-0000-000000000001' $$,
   'P0001', 'History entries can''t be moved, retyped or redated', 'a note can''t be turned into another kind of entry');

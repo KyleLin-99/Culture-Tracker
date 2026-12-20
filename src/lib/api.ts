@@ -8,6 +8,7 @@ import * as Crypto from 'expo-crypto';
 
 import { type BackupMedium, refreshDays } from '@/domain/backups';
 import { todayLocal } from '@/domain/cultureCode';
+import { isAlreadyUploaded, PHOTO_BUCKET, photoKey } from '@/domain/photos';
 import { currentRecipes } from '@/domain/recipes';
 import type { StatsRow } from '@/domain/stats';
 import type {
@@ -44,6 +45,7 @@ import {
 import type { FailedChange } from '@/offline/outbox';
 import type { BackupWithRefresh, RefreshInfo, Relabel } from '@/offline/queries';
 
+import { deletePhotoFile, readPhoto } from './photos';
 import { supabase } from './supabase';
 
 // --- Current lab ------------------------------------------------------------
@@ -136,6 +138,10 @@ export async function adminAuditLog(limit = 100): Promise<AuditEntry[]> {
 }
 export async function listFlags(): Promise<FeatureFlag[]> {
   return unwrap<FeatureFlag[]>(await supabase.from('feature_flags').select('*').order('key'));
+}
+/** The feature flags that are on for the signed-in person (early-access flags only for early-access accounts). */
+export async function myFlags(): Promise<string[]> {
+  return unwrap<string[]>(await supabase.rpc('my_flags'));
 }
 export async function adminSetFlag(key: string, enabled: boolean, earlyAccessOnly: boolean): Promise<void> {
   unwrap(await supabase.rpc('admin_set_flag', { p_key: key, p_enabled: enabled, p_early_access_only: earlyAccessOnly }));
@@ -640,13 +646,68 @@ export async function saveBackupRefreshDays(accountId: string, days: Partial<Rec
   await afterWrite();
 }
 
+// --- Photos -----------------------------------------------------------------
+
+/**
+ * Adds a photo to a culture's history. `localUri` is a file from lib/photos. On a
+ * phone it is queued and uploads when there is signal; on the web it uploads now.
+ */
+export async function addPhoto(accountId: string, itemId: string, localUri: string, caption?: string): Promise<void> {
+  const w = await localWriter();
+  if (w) {
+    await w.addPhoto(accountId, itemId, localUri, caption);
+    await syncNow();
+    return;
+  }
+  const id = Crypto.randomUUID();
+  const key = photoKey(accountId, id);
+  const { error } = await supabase.storage
+    .from(PHOTO_BUCKET)
+    .upload(key, await readPhoto(localUri), { contentType: 'image/jpeg', upsert: false });
+  if (error && !isAlreadyUploaded(error)) throw error;
+  unwrap(
+    await supabase.rpc('apply_photo', {
+      p_id: id,
+      p_item_id: itemId,
+      p_photo_key: key,
+      p_note: caption?.trim() || null,
+      p_occurred_at: new Date().toISOString(),
+    }),
+  );
+  await deletePhotoFile(localUri);
+  await afterWrite();
+}
+
+/** Removes a photo from the timeline (the file is cleaned up later). */
+export async function removePhoto(eventId: string): Promise<void> {
+  const w = await localWriter();
+  if (w) {
+    const { discardedUri } = await w.removePhoto(eventId);
+    if (discardedUri) await deletePhotoFile(discardedUri);
+    await syncNow();
+    return;
+  }
+  unwrap(await supabase.rpc('remove_photo', { p_id: eventId }));
+  await afterWrite();
+}
+
+/** Short-lived web addresses for photo files (online only), keyed by photo_key. */
+export async function photoUrls(keys: string[]): Promise<Record<string, string>> {
+  if (!keys.length) return {};
+  const { data, error } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(keys, 60 * 60);
+  if (error) throw error;
+  const out: Record<string, string> = {};
+  for (const row of data ?? []) if (row.path && row.signedUrl) out[row.path] = row.signedUrl;
+  return out;
+}
+
 export async function itemEvents(itemId: string): Promise<ItemEvent[]> {
   const local = await localReader();
   if (local) return local.itemEvents(itemId);
   return unwrap(
     await supabase
       .from('events')
-      .select('id, type, occurred_at, note, contam_type')
+      .select('id, type, occurred_at, note, contam_type, photo_key')
       .eq('item_id', itemId)
       .is('deleted_at', null)
       .order('occurred_at', { ascending: false }),

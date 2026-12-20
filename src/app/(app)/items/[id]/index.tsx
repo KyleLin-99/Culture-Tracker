@@ -5,11 +5,13 @@ import { Text, View } from 'react-native';
 import { useCanWrite, useMembership } from '@/auth/AuthProvider';
 import { labelDate, MAX_CODE_LENGTH, MEDIUM_LABEL, roomLeft, STATUS_LABEL } from '@/domain/cultureCode';
 import type { Item, ItemStatus, Medium } from '@/domain/types';
-import { addNote, changeNote, createBackups, getItem, itemEvents, itemLineage, setItemStatus } from '@/lib/api';
+import { addNote, changeNote, createBackups, getItem, itemEvents, itemLineage, photoUrls, removePhoto, setItemStatus } from '@/lib/api';
+import { useFlag } from '@/lib/flags';
 import { errorMessage } from '@/lib/supabase';
 import { useData } from '@/lib/useData';
 import { Button, Card, Choices, ErrorText, Field, LinkText, Muted, Screen, SectionTitle, StatusPill, Stepper, styles } from '@/ui/components';
 import { GrowthSection } from '@/ui/GrowthSection';
+import { AddPhoto, PhotoImage } from '@/ui/PhotoSection';
 import { RefreshSection } from '@/ui/RefreshSection';
 import { colors, font, space } from '@/ui/theme';
 import { TreeList } from '@/ui/TreeList';
@@ -30,6 +32,13 @@ export default function ItemDetail() {
   const item = useData(() => getItem(id), id);
   const lineage = useData(() => itemLineage(id, 'both'), id);
   const events = useData(() => itemEvents(id), id);
+  const photosOn = useFlag('photos');
+  // Saved photos load through short-lived addresses; one still uploading shows from the phone.
+  const photoKeys = (events.data ?? []).filter((e) => e.type === 'photo' && e.photo_key && !e.local_uri).map((e) => e.photo_key as string);
+  const photoLinks = useData<Record<string, string>>(
+    () => (photosOn && photoKeys.length ? photoUrls(photoKeys).catch(() => ({})) : Promise.resolve({})),
+    `${photosOn}:${photoKeys.join(',')}`,
+  );
 
   const [panel, setPanel] = useState<Panel>(null);
   const [backupMedium, setBackupMedium] = useState<Medium>('slant');
@@ -218,6 +227,7 @@ export default function ItemDetail() {
         onPress={() => router.push({ pathname: '/labels', params: { ids: i.id } })}
       />
       {canWrite && <Button title="Add note" variant="secondary" onPress={() => open('note')} />}
+      {photosOn && canWrite && <AddPhoto accountId={account_id} itemId={i.id} onAdded={() => void events.reload()} />}
       {panel === 'note' && (
         <Card>
           <Field label="Note" value={text} onChangeText={setText} multiline placeholder="Fast, rhizomorphic growth" />
@@ -269,12 +279,32 @@ export default function ItemDetail() {
               </>
             ) : (
               <>
-                <Text style={styles.body}>{e.note ?? e.type}</Text>
+                {e.type === 'photo' ? (
+                  <>
+                    <PhotoImage url={e.photo_key ? photoLinks.data?.[e.photo_key] : undefined} localUri={e.local_uri} />
+                    {e.note && <Text style={styles.body}>{e.note}</Text>}
+                    {e.local_uri && <Muted>Waiting to upload</Muted>}
+                  </>
+                ) : (
+                  <Text style={styles.body}>{e.note ?? e.type}</Text>
+                )}
                 <Muted>
                   {new Date(e.occurred_at).toLocaleString()}
                   {e.contam_type ? ` · ${e.contam_type}` : ''}
                 </Muted>
               </>
+            )}
+
+            {/* Photos can be removed too. */}
+            {canWrite && e.type === 'photo' && removing !== e.id && (
+              <LinkText
+                title="Remove"
+                onPress={() => {
+                  setError(null);
+                  setEditing(null);
+                  setRemoving(e.id);
+                }}
+              />
             )}
 
             {/* Only notes can change; transfers, backups and status changes are a fixed record. */}
@@ -300,10 +330,15 @@ export default function ItemDetail() {
             )}
             {removing === e.id && (
               <View style={{ gap: space.sm }}>
-                <Muted>Remove this note?</Muted>
+                <Muted>{e.type === 'photo' ? 'Remove this photo?' : 'Remove this note?'}</Muted>
                 <View style={[styles.row, { gap: space.sm }]}>
                   <View style={{ flex: 1 }}>
-                    <Button title="Remove note" variant="danger" busy={busy} onPress={() => run(() => changeNote(e.id, null))} />
+                    <Button
+                      title={e.type === 'photo' ? 'Remove photo' : 'Remove note'}
+                      variant="danger"
+                      busy={busy}
+                      onPress={() => run(() => (e.type === 'photo' ? removePhoto(e.id) : changeNote(e.id, null)))}
+                    />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Button title="Keep" variant="secondary" onPress={() => setRemoving(null)} />

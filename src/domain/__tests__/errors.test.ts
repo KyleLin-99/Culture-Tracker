@@ -21,6 +21,7 @@ describe('friendlyError', () => {
       "You've reached your plan's limit for strains (25). Remove one you no longer need, or ask the app's owner about a bigger plan.",
     );
     expect(friendlyError('limit_reached:feedback_per_day:5', 'LM001')).toContain('feedback messages a day (5)');
+    expect(friendlyError('limit_reached:photos:200', 'LM001')).toContain('limit for photos (200)');
     expect(friendlyError('limit_reached:labs_owned:1', 'LM001')).toContain('limit for labs you own (1)');
   });
 });

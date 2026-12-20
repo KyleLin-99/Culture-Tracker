@@ -4,7 +4,7 @@ import type { SqlDb } from './sql';
 // minus server-only rules: the server stays the source of truth.
 // Bump SCHEMA_VERSION and add a step to MIGRATIONS for any change.
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 const MIGRATIONS: Record<number, string> = {
   1: `
@@ -115,6 +115,10 @@ const MIGRATIONS: Record<number, string> = {
       id text primary key, account_id text not null, changed_on text not null, title text not null, note text,
       created_at text, updated_at text not null, deleted_at text
     );
+  `,
+  // Photos: a photo taken offline keeps its file on the phone until it uploads.
+  9: `
+    alter table events add column local_uri text;
   `,
 };
 

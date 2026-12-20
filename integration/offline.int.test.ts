@@ -24,6 +24,12 @@ let mockServer: SupabaseClient | null = null;
 jest.mock('@/lib/supabase', () => ({
   supabase: new Proxy({}, { get: (_t, key) => (mockServer as unknown as Record<string | symbol, unknown>)[key] }),
 }));
+// Photo files come from the phone's camera and storage (native modules Jest can't load);
+// nothing here takes a photo.
+jest.mock('@/lib/photos', () => ({
+  readPhoto: async () => new ArrayBuffer(0),
+  deletePhotoFile: async () => undefined,
+}));
 jest.mock('@/offline/engine', () => ({
   localReader: async () => null,
   localWriter: async () => null,

@@ -191,6 +191,90 @@ describe('pulls', () => {
   });
 });
 
+describe('photos', () => {
+  const photos = async (itemId: string) => (await localQueries(db).itemEvents(itemId)).filter((e) => e.type === 'photo');
+  const serverPhoto = (id: string) => lab.events.find((e) => e.id === id);
+  const FILE = 'file:///photos/plate.jpg';
+
+  it('shows a new photo straight away from the phone\'s copy, then uploads it and lets go of the file', async () => {
+    server.state.online = false;
+    const photo = await writer.addPhoto(ACCOUNT, 'id-S-2', FILE, '  day 5  ');
+    expect(photo.photo_key).toBe(`${ACCOUNT}/${photo.id}.jpg`);
+    expect(await photos('id-S-2')).toMatchObject([{ id: photo.id, note: 'day 5', photo_key: photo.photo_key, local_uri: FILE }]);
+
+    await sync();
+    expect(server.state.uploaded).toEqual([]); // no signal: nothing sent, nothing lost
+    expect(await pendingCount(db)).toBe(1);
+
+    server.state.online = true;
+    await sync();
+    expect(server.state.uploaded).toEqual([photo.photo_key]);
+    expect(serverPhoto(photo.id)).toMatchObject({ type: 'photo', photo_key: photo.photo_key, note: 'day 5' });
+    expect(await photos('id-S-2')).toMatchObject([{ id: photo.id, local_uri: null }]);
+    expect(await pendingCount(db)).toBe(0);
+  });
+
+  it('drops a photo that was never uploaded when it is removed, and hands back its file to delete', async () => {
+    server.state.online = false;
+    const photo = await writer.addPhoto(ACCOUNT, 'id-S-2', FILE);
+    expect(await writer.removePhoto(photo.id)).toEqual({ discardedUri: FILE });
+    expect(await photos('id-S-2')).toEqual([]);
+    expect(await pendingCount(db)).toBe(0);
+
+    server.state.online = true;
+    await sync();
+    expect(server.state.uploaded).toEqual([]);
+    expect(serverPhoto(photo.id)).toBeUndefined();
+  });
+
+  it('removes an uploaded photo offline first, then on the server (removing twice is harmless)', async () => {
+    const photo = await writer.addPhoto(ACCOUNT, 'id-S-2', FILE);
+    await sync();
+
+    server.state.online = false;
+    expect(await writer.removePhoto(photo.id)).toEqual({ discardedUri: null });
+    expect(await photos('id-S-2')).toEqual([]);
+    await writer.removePhoto(photo.id);
+    expect(await pendingCount(db)).toBe(1);
+
+    server.state.online = true;
+    await sync();
+    expect(serverPhoto(photo.id)?.deleted_at).toBeTruthy();
+    expect(await photos('id-S-2')).toEqual([]);
+    expect(await pendingCount(db)).toBe(0);
+  });
+
+  it('gives the server\'s messages for things that aren\'t photos', async () => {
+    await writer.addNote(ACCOUNT, 'id-S-2', 'a note');
+    await expect(writer.removePhoto('new-1')).rejects.toThrow('Only photos can be removed this way');
+    await expect(writer.removePhoto('nope')).rejects.toThrow('Photo not found');
+    await expect(writer.addPhoto(ACCOUNT, 'no-such-item', FILE)).rejects.toThrow('Culture not found');
+  });
+
+  it('undoes a photo the server refuses and keeps the reason', async () => {
+    const photo = await writer.addPhoto(ACCOUNT, 'id-S-2', FILE);
+    lab.items.find((i) => i.id === 'id-S-2')!.id = 'renamed'; // the culture is gone on the server
+    const result = await flush(db, server.remote);
+    expect(result).toEqual({ sent: 0, failed: 1, offline: false });
+    expect(await photos('id-S-2')).toEqual([]);
+    expect((await failedChanges(db)).map((f) => f.error)).toEqual(['Item not found']);
+    expect(photo.id).toBeTruthy();
+  });
+
+  it('keeps a photo and a later removal in order when both wait for signal', async () => {
+    const first = await writer.addPhoto(ACCOUNT, 'id-S-2', FILE);
+    await sync();
+    server.state.online = false;
+    await writer.addPhoto(ACCOUNT, 'id-S-2', 'file:///photos/second.jpg');
+    await writer.removePhoto(first.id);
+    expect(await pendingCount(db)).toBe(2);
+    server.state.online = true;
+    await sync();
+    expect((await photos('id-S-2')).map((p) => p.local_uri)).toEqual([null]);
+    expect(server.state.uploaded).toHaveLength(2);
+  });
+});
+
 describe('editing and removing notes', () => {
   const notes = async (itemId: string) =>
     (await localQueries(db).itemEvents(itemId)).filter((e) => e.type === 'note').map((e) => e.note);
@@ -481,6 +565,8 @@ describe("a viewer's phone", () => {
     createOrigin: [{ accountId: ACCOUNT, strainId: STRAIN, prefix: 'W', medium: 'tissue', madeOn: '2026-11-23' }],
     setItemStatus: ['id-S-2', 'contaminated', 'green', 'trich'],
     addNote: [ACCOUNT, 'id-S-2', 'hi'],
+    addPhoto: [ACCOUNT, 'id-S-2', 'file:///photos/new.jpg'],
+    removePhoto: ['photo-1'],
     changeNote: ['note-1', 'edited'],
     logCheck: [{ itemId: 'id-S-2', checkedOn: '2026-11-23', percent: 5, radiusMm: null }],
     removeCheck: ['check-1'],
@@ -499,9 +585,11 @@ describe("a viewer's phone", () => {
   /** A note, a check and a relabel, already synced, for changeNote/removeCheck/resolveRelabel to act on. */
   async function seedTargets() {
     let id = 0;
-    const setup = localWriter({ db, newId: () => ['note-1', 'check-1'][id++], now: () => '2026-11-23T11:00:00.000Z', initials: 'KL' });
+    const setup = localWriter({ db, newId: () => ['note-1', 'check-1', 'photo-1'][id++], now: () => '2026-11-23T11:00:00.000Z', initials: 'KL' });
     await setup.addNote(ACCOUNT, 'id-S-2', 'original');
     await setup.logCheck({ itemId: 'id-S-2', checkedOn: '2026-11-23', percent: 10, radiusMm: null });
+    await setup.addPhoto(ACCOUNT, 'id-S-2', 'file:///photos/seed.jpg');
+    await db.run('update events set local_uri = null');
     await db.run(
       `insert into relabels (id, account_id, entity, entity_id, old_code, new_code, updated_at)
        values ('relabel-1', ?, 'item', 'id-S-2', 'S-2', 'S-9', '2026-11-23T11:00:00.000Z')`,

@@ -5,13 +5,13 @@
 import { MAX_CODE_LENGTH, transferCode } from '@/domain/cultureCode';
 import type { ItemKind } from '@/domain/types';
 
-import type { LocalEvent, WriteRemote } from '../outbox';
+import type { LocalEvent, LocalPhoto, WriteRemote } from '../outbox';
 import type { RemoteRow } from '../tables';
 
 import { type FakeLab, tick } from './fakeLab';
 
 export function fakeServer(lab: FakeLab) {
-  const state = { online: true, calls: 0 };
+  const state = { online: true, calls: 0, uploaded: [] as string[] };
   const offline = () => {
     if (!state.online) throw new TypeError('Network request failed');
     state.calls += 1;
@@ -97,6 +97,31 @@ export function fakeServer(lab: FakeLab) {
       const row: RemoteRow = { ...e, account_id: item.account_id, photo_key: null, created_at: at, updated_at: at, deleted_at: null };
       lab.events.push(row);
       return { ...row };
+    },
+    // Same rules as apply_photo() / remove_photo() (supabase/migrations/*_photos.sql).
+    async applyPhoto(p: LocalPhoto) {
+      offline();
+      const existing = lab.events.find((x) => x.id === p.id);
+      if (existing) return { ...existing };
+      const item = items().find((i) => i.id === p.item_id);
+      if (!item) throw new Error('Item not found');
+      if (p.photo_key !== `${item.account_id}/${p.id}.jpg`) throw new Error("That photo isn't stored in this lab's folder");
+      const at = tick();
+      const row: RemoteRow = {
+        id: p.id, account_id: item.account_id, item_id: p.item_id, type: 'photo', occurred_at: p.occurred_at, note: p.note,
+        contam_type: null, photo_key: p.photo_key, created_at: at, updated_at: at, deleted_at: null,
+      };
+      lab.events.push(row);
+      state.uploaded.push(p.photo_key);
+      return { ...row };
+    },
+    async removePhoto(id: string) {
+      offline();
+      const e = lab.events.find((x) => x.id === id);
+      if (!e) throw new Error('Photo not found');
+      if (e.type !== 'photo') throw new Error('Only photos can be removed this way');
+      if (!e.deleted_at) Object.assign(e, { deleted_at: tick(), updated_at: tick() });
+      return { ...e };
     },
     async applyStatus(op) {
       offline();
