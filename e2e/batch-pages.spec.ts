@@ -115,6 +115,7 @@ test('a batch opens from Batches and runs, and its run, recipe and cultures open
   await test.step('"‹ Batches and runs" goes back to the list', async () => {
     await link('‹ Batches and runs').click({ timeout: 10_000 });
     await opened(/\/batches$/);
+    await page.getByRole('button', { name: 'New run' }).filter({ visible: true }).click({ timeout: 10_000 });
     await expect(page.getByRole('button', { name: 'Log run' }).filter({ visible: true })).toBeVisible();
   });
 });
@@ -124,7 +125,7 @@ test('a run opens from Batches and runs, and goes back', async ({ signedIn: page
   const visible = (text: string) => page.getByText(text, { exact: true }).filter({ visible: true });
 
   await page.goto('/batches');
-  // The run's card in the list (SR-001 is also a choice in the new-batch form).
+  // The run's row in the list (SR-001 is also a choice in the new-batch form, once opened).
   await visible('Pressure cooker · 15 psi · 90 min · 11/23/26').click({ timeout: 10_000 });
   await expect(page).toHaveURL(/\/run\/run-1$/, { timeout: 10_000 });
   await expect(visible('Batches in this run')).toBeVisible();

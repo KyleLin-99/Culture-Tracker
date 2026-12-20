@@ -1,7 +1,8 @@
-import { expect, test } from './fixtures';
+import { expect, openTab, test } from './fixtures';
 
 test('someone sends feedback with the app version', async ({ signedIn: page, lab }) => {
   await page.goto('/');
+  await openTab(page, 'More');
   await page.getByRole('button', { name: 'Send feedback' }).click();
   await page.getByText('An idea', { exact: true }).click();
   await page.getByLabel('Message').fill('Please add dark mode');

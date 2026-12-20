@@ -6,11 +6,13 @@ import { View } from 'react-native';
 import { parseScan } from '@/domain/labels';
 import { lookupCode } from '@/lib/api';
 import { errorMessage } from '@/lib/supabase';
-import { Button, ErrorText, LinkText, Muted, Screen } from '@/ui/components';
-import { colors, space } from '@/ui/theme';
+import { Button, Card, ErrorText, LinkText, Loading, Muted, Screen } from '@/ui/components';
+import { radius, space } from '@/ui/theme';
+import { useTheme } from '@/ui/ThemeProvider';
 
 /** Point the camera at a culture label to open it. */
 export default function Scan() {
+  const { c } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const [message, setMessage] = useState<string | null>(null);
   // The camera reports the same code many times a second; handle one at a time.
@@ -49,14 +51,16 @@ export default function Scan() {
     }
   }
 
-  if (!permission) return <Screen>{null}</Screen>;
+  if (!permission) return <Loading />;
 
   if (!permission.granted) {
     return (
       <Screen>
-        <Muted>The camera reads the QR code on a culture label and opens that culture.</Muted>
+        <Card>
+          <Muted>The camera reads the QR code on a culture label and opens that culture.</Muted>
+        </Card>
         {permission.canAskAgain ? (
-          <Button title="Allow camera" onPress={requestPermission} />
+          <Button title="Allow camera" icon="camera" onPress={requestPermission} />
         ) : (
           <ErrorText>Camera access is off for this app. Turn it on in your phone’s settings to scan labels.</ErrorText>
         )}
@@ -68,7 +72,8 @@ export default function Scan() {
   return (
     <Screen scroll={false}>
       <View style={{ flex: 1, gap: space.md }}>
-        <View style={{ flex: 1, borderRadius: 16, overflow: 'hidden', backgroundColor: '#000', minHeight: 320 }}>
+        {/* The camera area stays black in both themes. */}
+        <View style={{ flex: 1, borderRadius: radius.md, overflow: 'hidden', backgroundColor: '#000', minHeight: 320 }}>
           <CameraView
             style={{ flex: 1 }}
             facing="back"
@@ -85,7 +90,7 @@ export default function Scan() {
               right: '20%',
               aspectRatio: 1,
               borderWidth: 3,
-              borderColor: colors.primaryText,
+              borderColor: c.primary,
               borderRadius: 12,
             }}
           />

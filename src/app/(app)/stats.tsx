@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useCanWrite, useMembership } from '@/auth/AuthProvider';
 import { Text, View } from 'react-native';
+
+import { useCanWrite, useMembership } from '@/auth/AuthProvider';
 
 import { daysAgoLocal, labelDate, todayLocal } from '@/domain/cultureCode';
 import { formatRate } from '@/domain/growth';
@@ -17,9 +18,10 @@ import type { TechniqueChange } from '@/domain/types';
 import { addTechniqueChange, itemChecks, listTechniqueChanges, removeTechniqueChange, statsRows } from '@/lib/api';
 import { errorMessage } from '@/lib/supabase';
 import { useData } from '@/lib/useData';
-import { Button, Card, Choices, ErrorText, Field, LinkText, Muted, Screen, SectionTitle, styles } from '@/ui/components';
+import { Button, Card, Choices, ConfirmPanel, ErrorText, Field, LinkText, Muted, Screen, SectionTitle, useStyles } from '@/ui/components';
 import { TrendChart } from '@/ui/TrendChart';
-import { colors, space } from '@/ui/theme';
+import { radius, space } from '@/ui/theme';
+import { useTheme } from '@/ui/ThemeProvider';
 
 const PERIODS = [
   { value: '30', label: '30 days' },
@@ -32,17 +34,19 @@ const DIMENSIONS: Dimension[] = ['recipe', 'run', 'batch', 'generation', 'month'
 const percent = (x: number) => `${Math.round(x * 100)}%`;
 
 function RateRows({ groups }: { groups: Group[] }) {
+  const s = useStyles();
+  const { c } = useTheme();
   return (
-    <Card>
+    <Card style={{ gap: space.md }}>
       {groups.map((g) => (
-        <View key={g.key || 'none'} style={[styles.row, { gap: space.sm }]} testID="stat-row">
-          <Text style={[styles.body, { width: 120 }]} numberOfLines={1}>
+        <View key={g.key || 'none'} style={[s.row, { gap: space.sm, minHeight: 28 }]} testID="stat-row">
+          <Text style={[s.body, { width: 120 }]} numberOfLines={1}>
             {g.label}
           </Text>
-          <View style={{ flex: 1, height: 10, backgroundColor: colors.border, borderRadius: 5, overflow: 'hidden' }}>
-            <View style={{ width: `${g.rate * 100}%`, height: '100%', backgroundColor: colors.danger }} />
+          <View style={{ flex: 1, height: 10, backgroundColor: c.cardAlt, borderRadius: radius.pill, overflow: 'hidden' }}>
+            <View style={{ width: `${g.rate * 100}%`, height: '100%', backgroundColor: c.primary, borderRadius: radius.pill }} />
           </View>
-          <Text style={[styles.body, { width: 92, textAlign: 'right' }]}>
+          <Text style={[s.body, { width: 92, textAlign: 'right' }]}>
             {percent(g.rate)} of {g.total}
           </Text>
         </View>
@@ -53,6 +57,7 @@ function RateRows({ groups }: { groups: Group[] }) {
 
 /** Contamination rates by what plates were made from, and growth by strain. */
 export default function Stats() {
+  const s = useStyles();
   const [days, setDays] = useState('90');
   const [by, setBy] = useState<Dimension>('recipe');
   const [bucketChoice, setBucketChoice] = useState<Bucket | null>(null);
@@ -81,14 +86,17 @@ export default function Stats() {
   return (
     <Screen>
       <Choices<string> label="Plates made in the last" value={days} onChange={setDays} options={PERIODS} />
-      <ErrorText>{data.error}</ErrorText>
+      <ErrorText onRetry={() => void data.reload()}>{data.error}</ErrorText>
+      {data.loading && !data.data && <Muted>Loading…</Muted>}
 
       {data.data && (
-        <Text style={styles.body} testID="stats-overall">
-          {all.total === 0
-            ? 'No transfers or backups in this period.'
-            : `${all.contaminated} of ${all.total} plates contaminated (${percent(all.rate)})`}
-        </Text>
+        <Card>
+          <Text style={s.bodyStrong} testID="stats-overall">
+            {all.total === 0
+              ? 'No transfers or backups in this period.'
+              : `${all.contaminated} of ${all.total} plates contaminated (${percent(all.rate)})`}
+          </Text>
+        </Card>
       )}
 
       {data.data && (
@@ -140,8 +148,8 @@ export default function Stats() {
             <View style={{ gap: space.sm }}>
               {growth.map((g) => (
                 <Card key={g.strainId}>
-                  <Text style={styles.codeSmall}>{g.name}</Text>
-                  <Text style={styles.body} testID="strain-growth">
+                  <Text style={s.bodyStrong}>{g.name}</Text>
+                  <Text style={s.body} testID="strain-growth">
                     {[
                       g.mmPerDay !== null ? formatRate(g.mmPerDay, 'mmPerDay') : null,
                       g.percentPerDay !== null ? formatRate(g.percentPerDay, 'percentPerDay') : null,
@@ -188,6 +196,8 @@ function TechniqueChanges({
   compare: (c: TechniqueChange) => Comparison;
   onChange: () => Promise<void>;
 }) {
+  const s = useStyles();
+  const { c: palette } = useTheme();
   const { account_id } = useMembership();
   const canWrite = useCanWrite();
   const [date, setDate] = useState(todayLocal());
@@ -196,6 +206,7 @@ function TechniqueChanges({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   async function add() {
     // A real calendar day: browsers roll 2026-02-31 over to March 3, so check it comes back unchanged.
@@ -218,12 +229,15 @@ function TechniqueChanges({
 
   async function remove(id: string) {
     setError(null);
+    setRemoving(true);
     try {
       await removeTechniqueChange(id);
       setConfirming(null);
       await onChange();
     } catch (e) {
       setError(errorMessage(e));
+    } finally {
+      setRemoving(false);
     }
   }
 
@@ -236,21 +250,29 @@ function TechniqueChanges({
       </Muted>
       {changes.length === 0 && <Muted>None yet.</Muted>}
       {changes.map((c) => {
-        const t = comparisonText(compare(c));
+        const cmp = compare(c);
+        const t = comparisonText(cmp);
+        // Moss when it likely helped, rust when it likely made things worse.
+        const verdictColor = cmp.verdict === 'better' ? palette.active : cmp.verdict === 'worse' ? palette.danger : palette.muted;
         return (
           <Card key={c.id}>
-            <Text style={styles.codeSmall}>{`${numberOf.get(c.id)} · ${c.title}`}</Text>
+            <Text style={s.bodyStrong}>{`${numberOf.get(c.id)} · ${c.title}`}</Text>
             <Muted>{labelDate(c.changed_on)}</Muted>
-            {c.note ? <Text style={styles.body}>{c.note}</Text> : null}
-            <Text style={styles.body} testID="technique-compare">
+            {c.note ? <Text style={s.body}>{c.note}</Text> : null}
+            <Text style={s.body} testID="technique-compare">
               {t.line}
             </Text>
-            <Muted>{t.verdict}</Muted>
+            <Text style={[s.muted, { color: verdictColor }]}>{t.verdict}</Text>
             {canWrite &&
               (confirming === c.id ? (
-                <View style={[styles.row, { gap: space.md }]}>
-                  <LinkText title="Keep" onPress={() => setConfirming(null)} />
-                  <LinkText title="Remove change" onPress={() => remove(c.id)} />
+                <View style={{ marginTop: space.sm }}>
+                  <ConfirmPanel
+                    message={`Remove “${c.title}”? It leaves the chart and the comparisons.`}
+                    confirmLabel="Remove change"
+                    busy={removing}
+                    onConfirm={() => void remove(c.id)}
+                    onCancel={() => setConfirming(null)}
+                  />
                 </View>
               ) : (
                 <LinkText title="Remove" onPress={() => setConfirming(c.id)} />
@@ -259,7 +281,7 @@ function TechniqueChanges({
         );
       })}
       {canWrite && (
-        <Card>
+        <Card style={{ gap: space.md }}>
           <Field label="What changed" value={title} onChangeText={setTitle} placeholder="Started using a flow hood" maxLength={80} />
           <Field label="Date (YYYY-MM-DD)" value={date} onChangeText={setDate} autoCapitalize="none" />
           <Field label="Details (optional)" value={note} onChangeText={setNote} multiline maxLength={500} />

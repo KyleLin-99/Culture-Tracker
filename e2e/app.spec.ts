@@ -20,7 +20,7 @@ test('home lists recent cultures and finds one by code', async ({ signedIn: page
   await expect(page.getByText('Recent')).toBeVisible();
   await expect(page.getByText('TBG-3A', { exact: true })).toBeVisible();
 
-  await page.getByPlaceholder('Culture code').fill(' tbg-3 ');
+  await page.getByRole('textbox', { name: 'Culture code' }).fill(' tbg-3 ');
   await expect(page.getByText('TBG-3B', { exact: true })).toBeVisible();
   await expect(page.getByText('TBG-2A', { exact: true })).toBeHidden();
 });
@@ -37,7 +37,7 @@ test('lineage lists each child directly under its parent', async ({ signedIn: pa
 
 test('transfer creates the cultures and shows the labels to write', async ({ signedIn: page, lab }) => {
   await page.goto('/items/t-3/transfer');
-  await page.getByLabel('More').click();
+  await page.getByLabel('One more').click();
   await page.getByText('Liquid culture').click();
   await page.getByRole('button', { name: 'Create 2' }).click();
 
@@ -53,8 +53,8 @@ test('transfer creates the cultures and shows the labels to write', async ({ sig
 test('backups can be made in a batch', async ({ signedIn: page, lab }) => {
   await page.goto('/items/t-2a');
   await page.getByRole('button', { name: 'Make backups' }).click();
-  await page.getByLabel('More').click();
-  await page.getByLabel('More').click();
+  await page.getByLabel('One more').click();
+  await page.getByLabel('One more').click();
   await page.getByRole('button', { name: 'Create 3 backups' }).click();
 
   await expect(page.getByText('Write these labels:')).toBeVisible();

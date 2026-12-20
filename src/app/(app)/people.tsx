@@ -7,9 +7,11 @@ import type { Role } from '@/domain/types';
 import { inviteMember, listInvites, listMembers, removeMember, revokeInvite, setMemberRole } from '@/lib/api';
 import { errorMessage } from '@/lib/supabase';
 import { useData } from '@/lib/useData';
-import { Button, Card, Choices, ErrorText, LinkText, Muted, Screen, SectionTitle, styles } from '@/ui/components';
+import { Button, Card, Choices, ConfirmPanel, ErrorText, LinkText, Muted, Screen, SectionTitle, useStyles } from '@/ui/components';
+import { Icon } from '@/ui/Icon';
 import { ROLE_LABEL } from '@/ui/roles';
-import { space } from '@/ui/theme';
+import { family, space } from '@/ui/theme';
+import { useTheme } from '@/ui/ThemeProvider';
 
 const ROLE_HINT: Record<Role, string> = {
   owner: 'Everything, including lab settings and people.',
@@ -20,6 +22,8 @@ const ROLES: Role[] = ['owner', 'tech', 'viewer'];
 
 /** Who's in the lab. Owners invite people, change roles and remove them; anyone can leave. */
 export default function People() {
+  const s = useStyles();
+  const { c } = useTheme();
   const me = useMembership();
   const { reloadMembership, session } = useAuth();
   const isOwner = me.role === 'owner';
@@ -29,7 +33,9 @@ export default function People() {
   const [inviteRole, setInviteRole] = useState<Role>('tech');
   const [newCode, setNewCode] = useState<{ code: string; role: Role } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [pendingRole, setPendingRole] = useState<Role | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,46 +54,110 @@ export default function People() {
     }
   }
 
+  function toggleEditing(userId: string, role: Role) {
+    if (editing === userId) {
+      setEditing(null);
+      setPendingRole(null);
+    } else {
+      setEditing(userId);
+      setPendingRole(role);
+    }
+  }
+
   const myId = session?.user.id;
   const share = (code: string) =>
     Share.share({
       message: `Join ${me.accounts?.name ?? 'my lab'} on Culture Tracker: sign in, choose "Join a lab", and enter ${code}. The code works once, for 7 days.`,
     }).catch(() => {});
+  const loadError = members.error ?? invites.error;
 
   return (
     <Screen>
-      <ErrorText>{members.error ?? invites.error ?? error}</ErrorText>
+      <ErrorText
+        onRetry={
+          loadError
+            ? () => {
+                void members.reload();
+                void invites.reload();
+              }
+            : undefined
+        }
+      >
+        {loadError ?? error}
+      </ErrorText>
 
       <SectionTitle>People in {me.accounts?.name ?? 'this lab'}</SectionTitle>
+      {members.loading && !members.data && <Muted>Loading…</Muted>}
       <View style={{ gap: space.sm }}>
         {members.data?.map((m) => {
           const isMe = m.user_id === myId;
+          const chosen = editing === m.user_id ? pendingRole : null;
           return (
-            <Card key={m.user_id}>
-              <Text style={styles.body} testID="member-row">
-                <Text style={{ fontWeight: '700' }}>{m.initials}</Text> · {ROLE_LABEL[m.role]}
-                {isMe ? ' · you' : ''}
-              </Text>
-              {isOwner && editing === m.user_id && (
-                <Choices<Role>
-                  label="Role"
-                  value={m.role}
-                  onChange={(role) => void run(() => setMemberRole(me.account_id, m.user_id, role)).then((ok) => ok && setEditing(null))}
-                  options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
-                />
-              )}
-              {confirmRemove === m.user_id ? (
-                <View style={{ gap: space.sm }}>
-                  <Muted>
-                    {isMe
-                      ? 'Leave this lab? You will need a new invite to come back.'
-                      : `Remove ${m.initials}? What they recorded stays, with their initials.`}
-                  </Muted>
-                  <Button
-                    title={isMe ? 'Leave lab' : 'Remove'}
-                    variant="danger"
+            <View key={m.user_id} testID="member-card">
+              <Card style={{ gap: space.md }}>
+                <View style={[s.row, { gap: space.md }]}>
+                  <View
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 20,
+                      backgroundColor: isMe ? c.primary : c.cardAlt,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Icon name="account" size={20} color={isMe ? c.onPrimary : c.link} />
+                  </View>
+                  <Text style={[s.body, { flex: 1 }]} testID="member-row">
+                    <Text style={{ fontFamily: family.bodyStrong }}>{m.initials}</Text> · {ROLE_LABEL[m.role]}
+                    {isMe ? ' · you' : ''}
+                  </Text>
+                </View>
+
+                {isOwner && editing === m.user_id && chosen && (
+                  <View style={{ gap: space.sm }}>
+                    <Choices<Role>
+                      label="Role"
+                      value={chosen}
+                      onChange={setPendingRole}
+                      options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
+                    />
+                    {chosen === m.role ? (
+                      <Muted>{`${ROLE_LABEL[chosen]}: ${ROLE_HINT[chosen]} Pick a different role to change it.`}</Muted>
+                    ) : (
+                      <ConfirmPanel
+                        message={`Make ${isMe ? 'yourself' : m.initials} ${ROLE_LABEL[chosen].toLowerCase()}? ${ROLE_HINT[chosen]}`}
+                        confirmLabel="Save role"
+                        cancelLabel="Cancel"
+                        busy={busy}
+                        onConfirm={() =>
+                          void run(() => setMemberRole(me.account_id, m.user_id, chosen)).then((ok) => {
+                            if (ok) {
+                              setEditing(null);
+                              setPendingRole(null);
+                            }
+                          })
+                        }
+                        onCancel={() => {
+                          setEditing(null);
+                          setPendingRole(null);
+                        }}
+                      />
+                    )}
+                  </View>
+                )}
+
+                {confirmRemove === m.user_id ? (
+                  <ConfirmPanel
+                    message={
+                      isMe
+                        ? 'Leave this lab? You will need a new invite to come back.'
+                        : `Remove ${m.initials}? What they recorded stays, with their initials.`
+                    }
+                    confirmLabel={isMe ? 'Leave lab' : 'Remove'}
+                    cancelLabel="Cancel"
                     busy={busy}
-                    onPress={() =>
+                    onConfirm={() =>
                       void run(() => removeMember(me.account_id, m.user_id)).then(async (ok) => {
                         if (ok && isMe) {
                           await reloadMembership();
@@ -96,16 +166,18 @@ export default function People() {
                         setConfirmRemove(null);
                       })
                     }
+                    onCancel={() => setConfirmRemove(null)}
                   />
-                  <Button title="Cancel" variant="secondary" onPress={() => setConfirmRemove(null)} />
-                </View>
-              ) : (
-                <View style={[styles.row, { gap: space.lg }]}>
-                  {isOwner && <LinkText title="Change role" onPress={() => setEditing(editing === m.user_id ? null : m.user_id)} />}
-                  {(isOwner || isMe) && <LinkText title={isMe ? 'Leave' : 'Remove'} onPress={() => setConfirmRemove(m.user_id)} />}
-                </View>
-              )}
-            </Card>
+                ) : (
+                  (isOwner || isMe) && (
+                    <View style={[s.row, { gap: space.xl }]}>
+                      {isOwner && <LinkText title="Change role" onPress={() => toggleEditing(m.user_id, m.role)} />}
+                      <LinkText title={isMe ? 'Leave' : 'Remove'} onPress={() => setConfirmRemove(m.user_id)} />
+                    </View>
+                  )
+                )}
+              </Card>
+            </View>
           );
         })}
       </View>
@@ -113,34 +185,48 @@ export default function People() {
       {isOwner && (
         <>
           <SectionTitle>Invite someone</SectionTitle>
-          <Choices<Role> label="As" value={inviteRole} onChange={setInviteRole} options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))} />
-          <Muted>{ROLE_HINT[inviteRole]}</Muted>
-          <Button
-            title="Make invite code"
-            busy={busy}
-            onPress={() => void run(async () => setNewCode({ ...(await inviteMember(me.account_id, inviteRole)), role: inviteRole }))}
-          />
+          <Card style={{ gap: space.md }}>
+            <Choices<Role> label="As" value={inviteRole} onChange={setInviteRole} options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))} />
+            <Muted>{ROLE_HINT[inviteRole]}</Muted>
+            <Button
+              title="Make invite code"
+              busy={busy}
+              onPress={() => void run(async () => setNewCode({ ...(await inviteMember(me.account_id, inviteRole)), role: inviteRole }))}
+            />
+          </Card>
           {newCode && (
-            <Card>
+            <Card style={{ gap: space.md, borderColor: c.primaryEdge }}>
               <Muted>Send this code ({ROLE_LABEL[newCode.role].toLowerCase()}). It works once, for 7 days, and won&apos;t be shown again:</Muted>
-              <Text style={styles.code} selectable testID="invite-code">
+              <Text style={[s.code, { color: c.link }]} selectable testID="invite-code">
                 {newCode.code}
               </Text>
-              <Button title="Share code" variant="secondary" onPress={() => share(newCode.code)} />
+              <Button title="Share code" variant="secondary" icon="share" onPress={() => share(newCode.code)} />
             </Card>
           )}
 
           {!!invites.data?.length && (
             <>
               <SectionTitle>Unused invites</SectionTitle>
-              {invites.data.map((i) => (
-                <Card key={i.id}>
-                  <Text style={styles.body} testID="invite-row">
-                    {ROLE_LABEL[i.role]} · expires {new Date(i.expires_at).toLocaleDateString()}
-                  </Text>
-                  <LinkText title="Cancel invite" onPress={() => void run(() => revokeInvite(i.id))} />
-                </Card>
-              ))}
+              <View style={{ gap: space.sm }}>
+                {invites.data.map((i) => (
+                  <Card key={i.id} style={{ gap: space.sm }}>
+                    <Text style={s.body} testID="invite-row">
+                      {ROLE_LABEL[i.role]} · expires {new Date(i.expires_at).toLocaleDateString()}
+                    </Text>
+                    {confirmRevoke === i.id ? (
+                      <ConfirmPanel
+                        message="Cancel this invite? Its code will stop working."
+                        confirmLabel="Cancel invite"
+                        busy={busy}
+                        onConfirm={() => void run(() => revokeInvite(i.id)).then(() => setConfirmRevoke(null))}
+                        onCancel={() => setConfirmRevoke(null)}
+                      />
+                    ) : (
+                      <LinkText title="Cancel invite" onPress={() => setConfirmRevoke(i.id)} />
+                    )}
+                  </Card>
+                ))}
+              </View>
             </>
           )}
         </>

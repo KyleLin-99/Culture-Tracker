@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { useMembership } from '@/auth/AuthProvider';
 import { useDeletion } from '@/auth/deletion';
@@ -8,10 +8,15 @@ import { todayLocal } from '@/domain/cultureCode';
 import { exportLab, requestAccountDeletion } from '@/lib/api';
 import { saveTextFile } from '@/lib/saveFile';
 import { errorMessage } from '@/lib/supabase';
-import { Button, ErrorText, Muted, Screen, SectionTitle, styles } from '@/ui/components';
+import { Button, Card, ConfirmPanel, ErrorText, Muted, Screen, SectionTitle, useStyles } from '@/ui/components';
+import { Icon } from '@/ui/Icon';
+import { space } from '@/ui/theme';
+import { useTheme } from '@/ui/ThemeProvider';
 
 /** Your data and your account: export the lab, or delete your account. */
 export default function Account() {
+  const s = useStyles();
+  const { c } = useTheme();
   const { account_id, accounts } = useMembership();
   const { refresh } = useDeletion();
   const [busy, setBusy] = useState(false);
@@ -53,9 +58,18 @@ export default function Account() {
     <Screen>
       <SectionTitle>Export {accounts?.name ?? 'this lab'}</SectionTitle>
       <Muted>Everything in this lab, including removed items: all records as JSON, or the cultures as a spreadsheet (CSV).</Muted>
-      <Button title="Export everything (JSON)" variant="secondary" busy={busy} onPress={() => void download('json')} />
-      <Button title="Export cultures (CSV)" variant="secondary" busy={busy} onPress={() => void download('csv')} />
-      {done && <Text style={styles.body} testID="export-done">Saved {done}</Text>}
+      <View style={{ gap: space.sm }}>
+        <Button title="Export everything (JSON)" variant="secondary" icon="share" busy={busy} onPress={() => void download('json')} />
+        <Button title="Export cultures (CSV)" variant="secondary" icon="share" busy={busy} onPress={() => void download('csv')} />
+      </View>
+      {done && (
+        <View style={s.row}>
+          <Icon name="check" color={c.active} />
+          <Text style={[s.body, { flex: 1 }]} testID="export-done">
+            Saved {done}
+          </Text>
+        </View>
+      )}
 
       <SectionTitle>Delete my account</SectionTitle>
       <Muted>
@@ -65,13 +79,18 @@ export default function Account() {
       </Muted>
       <ErrorText>{error}</ErrorText>
       {confirming ? (
-        <>
-          <Text style={styles.body}>Delete your account? You can change your mind for 30 days.</Text>
-          <Button title="Yes, delete my account" busy={busy} onPress={deleteAccount} />
-          <Button title="Cancel" variant="secondary" onPress={() => setConfirming(false)} />
-        </>
+        <Card style={{ backgroundColor: c.dangerBg, borderColor: c.danger }}>
+          <ConfirmPanel
+            message="Delete your account? You can change your mind for 30 days."
+            confirmLabel="Yes, delete my account"
+            cancelLabel="Cancel"
+            busy={busy}
+            onConfirm={() => void deleteAccount()}
+            onCancel={() => setConfirming(false)}
+          />
+        </Card>
       ) : (
-        <Button title="Delete my account…" variant="secondary" onPress={() => setConfirming(true)} />
+        <Button title="Delete my account…" variant="secondary" icon="trash" onPress={() => setConfirming(true)} />
       )}
     </Screen>
   );

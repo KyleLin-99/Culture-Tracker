@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, openTab, test } from './fixtures';
 
 // The signed-in user is a viewer in this lab: everything visible, nothing changeable.
 test.beforeEach(({ lab }) => {
@@ -8,6 +8,7 @@ test.beforeEach(({ lab }) => {
 test('home says so, and offers no lab settings', async ({ signedIn: page }) => {
   await page.goto('/');
   await expect(page.getByText("You're a viewer in Kyle's Lab", { exact: false })).toBeVisible();
+  await openTab(page, 'More');
   await expect(page.getByTestId('current-lab')).toHaveText("Kyle's Lab · KL · Viewer");
   await expect(page.getByRole('button', { name: 'Lab settings' })).toHaveCount(0);
 });
@@ -53,6 +54,7 @@ test('screens that only change things say why instead', async ({ signedIn: page 
 
 test('viewers can print labels from Home', async ({ signedIn: page }) => {
   await page.goto('/');
+  await openTab(page, 'Lab');
   await page.getByRole('button', { name: 'Print labels' }).click();
   await expect(page.getByText('No cultures yet. Pick some below.')).toBeVisible();
   await page.getByRole('radio', { name: 'Blue Oyster', exact: true }).click();

@@ -8,8 +8,9 @@ import { refreshBackup, refreshInfo, setItemStatus } from '@/lib/api';
 import { errorMessage } from '@/lib/supabase';
 import { useData } from '@/lib/useData';
 
-import { Button, Card, ErrorText, LinkText, Muted, styles } from './components';
-import { colors, space } from './theme';
+import { Button, Card, ErrorText, LinkText, Muted, useStyles } from './components';
+import { space } from './theme';
+import { useTheme } from './ThemeProvider';
 
 const open = (id: string) => router.push({ pathname: '/items/[id]', params: { id } });
 
@@ -30,6 +31,8 @@ export function RefreshSection({
   /** Viewers see refresh links but no Refresh or Retire buttons. */
   canWrite?: boolean;
 }) {
+  const { c } = useTheme();
+  const styles = useStyles();
   const info = useData(() => refreshInfo(item.id), `${item.id}:${item.status}`);
   const [confirming, setConfirming] = useState(false);
   const [made, setMade] = useState<Item | null>(null);
@@ -108,7 +111,7 @@ export function RefreshSection({
       {made && (
         <Card>
           <Muted>Write this label:</Muted>
-          <Text style={[styles.codeSmall, { color: colors.text }]}>{made.code}</Text>
+          <Text style={[styles.codeSmall, { color: c.text }]}>{made.code}</Text>
           <Button title="Print label" onPress={() => router.push({ pathname: '/labels', params: { ids: made.id } })} />
           <LinkText title={`Open ${made.code} ›`} onPress={() => open(made.id)} />
         </Card>

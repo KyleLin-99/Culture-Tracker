@@ -2,7 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 
 import type { Membership } from '@/domain/types';
 
-import { checkLabSwitch, pickCurrentLab, sortByLabName } from '../currentLab';
+import { checkLabSwitch, checkSignOut, pickCurrentLab, sortByLabName, UnsentChangesError } from '../currentLab';
 
 function lab(id: string, name: string | null): Membership {
   return { account_id: id, user_id: 'u1', role: 'owner', initials: 'AB', accounts: name === null ? null : { name } };
@@ -64,5 +64,19 @@ describe('checkLabSwitch', () => {
 
   it('uses the singular for one unsent change', async () => {
     await expect(checkLabSwitch('b', 'a', async () => 1)).rejects.toThrow(/^1 change on this phone/);
+  });
+});
+
+// Bug: signing out wiped changes still waiting to sync, with no warning.
+describe('signing out with unsent changes', () => {
+  it('refuses, saying how many would be lost, unless the person confirms', async () => {
+    await expect(checkSignOut(async () => 2, false)).rejects.toThrow(/2 changes on this phone haven't been sent yet/);
+    await expect(checkSignOut(async () => 1, false)).rejects.toThrow(/1 change on this phone hasn't been sent yet/);
+    await expect(checkSignOut(async () => 2, false)).rejects.toBeInstanceOf(UnsentChangesError);
+  });
+
+  it('goes ahead when nothing is waiting or the person confirmed', async () => {
+    await expect(checkSignOut(async () => 0, false)).resolves.toBeUndefined();
+    await expect(checkSignOut(async () => 3, true)).resolves.toBeUndefined();
   });
 });

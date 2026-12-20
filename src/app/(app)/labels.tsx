@@ -19,13 +19,18 @@ import { getItem } from '@/lib/api';
 import { printHtml } from '@/lib/printLabels';
 import { errorMessage } from '@/lib/supabase';
 import { useData } from '@/lib/useData';
-import { Button, Choices, ErrorText, LinkText, Muted, Screen, SectionTitle, Stepper, styles } from '@/ui/components';
+import { Button, Choices, ErrorText, LinkText, Muted, Screen, SectionTitle, Stepper, useStyles } from '@/ui/components';
 import { CulturePicker } from '@/ui/CulturePicker';
 import { QrCode } from '@/ui/QrCode';
-import { colors, space } from '@/ui/theme';
+import { family, font, space } from '@/ui/theme';
+import { useTheme } from '@/ui/ThemeProvider';
 
 const SIZE_KEY = 'label-size';
 const CONTENT_KEY = 'label-content';
+
+// The preview shows what prints, so it keeps paper colors in both themes.
+const PAPER = '#FFFFFF';
+const INK = '#000000';
 
 type Copies = '1' | '2' | '5' | '10' | 'fill';
 
@@ -34,6 +39,8 @@ type Copies = '1' | '2' | '5' | '10' | 'fill';
  * backups), plus any picked here by strain and generation.
  */
 export default function Labels() {
+  const s = useStyles();
+  const { c } = useTheme();
   const { ids = '' } = useLocalSearchParams<{ ids?: string }>();
   const idList = ids.split(',').filter(Boolean);
   const labels = useData(async (): Promise<LabelData[]> => {
@@ -62,7 +69,7 @@ export default function Labels() {
   useEffect(() => {
     AsyncStorage.getItem(SIZE_KEY)
       .then((v) => {
-        if (v && LABEL_SIZES.some((s) => s.value === v)) setSize(v as LabelSize);
+        if (v && LABEL_SIZES.some((o) => o.value === v)) setSize(v as LabelSize);
       })
       .catch(() => {});
     AsyncStorage.getItem(CONTENT_KEY)
@@ -71,13 +78,13 @@ export default function Labels() {
       })
       .catch(() => {});
   }, []);
-  function chooseContent(c: LabelContent) {
-    setContent(c);
-    AsyncStorage.setItem(CONTENT_KEY, c).catch(() => {});
+  function chooseContent(v: LabelContent) {
+    setContent(v);
+    AsyncStorage.setItem(CONTENT_KEY, v).catch(() => {});
   }
-  function chooseSize(s: LabelSize) {
-    setSize(s);
-    AsyncStorage.setItem(SIZE_KEY, s).catch(() => {});
+  function chooseSize(v: LabelSize) {
+    setSize(v);
+    AsyncStorage.setItem(SIZE_KEY, v).catch(() => {});
   }
 
   async function print() {
@@ -103,9 +110,9 @@ export default function Labels() {
         label="Label stock"
         value={size}
         onChange={chooseSize}
-        options={LABEL_SIZES.map((s) => ({ value: s.value, label: s.label }))}
+        options={LABEL_SIZES.map((o) => ({ value: o.value, label: o.label }))}
       />
-      <Muted>{LABEL_SIZES.find((s) => s.value === size)?.hint}</Muted>
+      <Muted>{LABEL_SIZES.find((o) => o.value === size)?.hint}</Muted>
       <Choices<LabelContent>
         label="On each label"
         value={content}
@@ -133,50 +140,55 @@ export default function Labels() {
           <Muted>Labels count across, left to right: 1–3 is the top row.</Muted>
         </>
       )}
-      <ErrorText>{labels.error ?? error}</ErrorText>
+      <ErrorText>{error}</ErrorText>
       <Button
         title={n === 0 ? 'Print labels' : n === 1 ? 'Print label' : `Print ${n} labels`}
         busy={busy}
+        icon="print"
         disabled={!n}
         onPress={print}
       />
       {sheets > 1 && <Muted>{`That's ${sheets} sheets.`}</Muted>}
 
       {idList.length === 0 && <Muted>No cultures yet. Pick some below.</Muted>}
+      <ErrorText onRetry={() => void labels.reload()}>{labels.error}</ErrorText>
+      {idList.length > 0 && labels.loading && !labels.data && <Muted>Loading…</Muted>}
       <View style={{ gap: space.sm }}>
         {labels.data?.map((l) => (
-          <View
-            key={l.id}
-            testID="label-preview"
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: space.md,
-              padding: space.sm,
-              backgroundColor: '#fff',
-              borderWidth: 1,
-              borderColor: colors.border,
-              borderRadius: 6,
-            }}
-          >
-            <QrCode value={qrPayload(l.id)} size={72} />
-            {content === 'full' ? (
-              <View style={{ flex: 1 }}>
-                <Text style={styles.codeSmall}>{l.code}</Text>
-                <Text style={styles.body} numberOfLines={1}>
-                  {l.strain}
-                </Text>
-                <Muted>
-                  {labelDate(l.madeOn)} · {l.initials}
-                </Muted>
-              </View>
-            ) : (
-              <View style={{ flex: 1 }}>
-                <Muted>{`QR only (${l.code})`}</Muted>
-              </View>
-            )}
+          <View key={l.id} testID="label-preview" style={[s.row, { gap: space.md }]}>
+            {/* The label itself: always white with black text, as it prints. */}
+            <View
+              style={{
+                flex: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: space.md,
+                padding: space.sm,
+                backgroundColor: PAPER,
+                borderWidth: 1,
+                borderColor: c.border,
+                borderRadius: 6,
+              }}
+            >
+              <QrCode value={qrPayload(l.id)} size={72} />
+              {content === 'full' ? (
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: family.monoBold, fontSize: 18, color: INK }}>{l.code}</Text>
+                  <Text style={{ fontFamily: family.body, fontSize: font.body, color: INK }} numberOfLines={1}>
+                    {l.strain}
+                  </Text>
+                  <Text style={{ fontFamily: family.body, fontSize: font.small, color: INK }}>
+                    {labelDate(l.madeOn)} · {l.initials}
+                  </Text>
+                </View>
+              ) : (
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: family.body, fontSize: font.small, color: INK }}>{`QR only (${l.code})`}</Text>
+                </View>
+              )}
+            </View>
             <View style={{ alignItems: 'flex-end', gap: space.xs }}>
-              {perCulture > 1 && <Muted>{`× ${perCulture}`}</Muted>}
+              {perCulture > 1 && <Text style={s.bodyStrong}>{`× ${perCulture}`}</Text>}
               <LinkText title="Remove" onPress={() => setIds(idList.filter((x) => x !== l.id))} />
             </View>
           </View>

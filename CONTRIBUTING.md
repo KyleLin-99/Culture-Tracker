@@ -14,6 +14,12 @@
 
 Short, imperative, says what changed for the lab: `Add batch backups`, `Fix lineage order under parents`.
 
+## Screens
+
+- Read `docs/design/visual-design.md` first. Colors come from `useTheme().c` (or `makeStyles((c) => …)`), never a hex value in a screen, so dark and light both work.
+- Use the shared pieces in `src/ui/components.tsx` (Button, ActionTile, LinkRow + Menu, ConfirmPanel, ErrorText with Try again) and set a font family on every Text.
+- A new color pair goes in `src/ui/theme.ts` with a contrast check in `src/ui/__tests__/theme.test.ts`.
+
 ## Database changes
 
 - New migration file per change: `supabase/migrations/YYYYMMDDHHMMSS_what_it_does.sql`.

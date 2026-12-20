@@ -31,3 +31,22 @@ export async function checkLabSwitch(
   }
   return true;
 }
+
+/** Signing out would delete changes this phone hasn't sent yet. */
+export class UnsentChangesError extends Error {
+  constructor(readonly count: number) {
+    const one = count === 1;
+    super(
+      `${count} ${one ? "change on this phone hasn't" : "changes on this phone haven't"} been sent yet. ` +
+        `Signing out deletes ${one ? 'it' : 'them'}. Connect so ${one ? 'it syncs' : 'they sync'}, or sign out anyway.`,
+    );
+    this.name = 'UnsentChangesError';
+  }
+}
+
+/** Refuses to sign out while changes are waiting to sync, unless the person confirmed. */
+export async function checkSignOut(countUnsent: () => Promise<number>, confirmed: boolean): Promise<void> {
+  if (confirmed) return;
+  const unsent = await countUnsent();
+  if (unsent > 0) throw new UnsentChangesError(unsent);
+}

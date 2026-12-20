@@ -9,12 +9,13 @@ import type { Item, Medium } from '@/domain/types';
 import { createTransfers, getItem, listBatches } from '@/lib/api';
 import { errorMessage } from '@/lib/supabase';
 import { useData } from '@/lib/useData';
-import { Button, Card, Choices, ErrorText, Field, Muted, Screen, Stepper, styles } from '@/ui/components';
-import { colors, space } from '@/ui/theme';
+import { Button, Card, Choices, ErrorText, Field, Muted, Screen, Stepper, useStyles } from '@/ui/components';
+import { space } from '@/ui/theme';
 
 // "10 plates from S-2A": creates them all with consecutive codes, then shows
 // the labels to write.
 export default function Transfer() {
+  const s = useStyles();
   const canWrite = useCanWrite();
   const { id } = useLocalSearchParams<{ id: string }>();
   const parent = useData(() => getItem(id), id);
@@ -59,14 +60,14 @@ export default function Transfer() {
     return (
       <Screen>
         <Stack.Screen options={{ title: 'Write these labels' }} />
-        <Text style={styles.body}>
+        <Text style={s.body}>
           {created.length} new {created.length === 1 ? 'culture' : 'cultures'} from {p.code}:
         </Text>
         <View style={{ gap: space.sm }}>
           {created.map((c) => (
             <Card key={c.id}>
-              <Text style={styles.code}>{c.code}</Text>
-              <Text style={styles.body}>
+              <Text style={s.code}>{c.code}</Text>
+              <Text style={s.body}>
                 {p.strains?.name} · {labelDate(c.made_on)} · {c.initials}
               </Text>
             </Card>
@@ -74,6 +75,7 @@ export default function Transfer() {
         </View>
         <Button
           title={created.length === 1 ? 'Print label' : `Print ${created.length} labels`}
+          icon="print"
           onPress={() => router.push({ pathname: '/labels', params: { ids: created.map((c) => c.id).join(',') } })}
         />
         <Button title="Done" variant="secondary" onPress={() => router.back()} />
@@ -100,18 +102,21 @@ export default function Transfer() {
   return (
     <Screen>
       <Stack.Screen options={{ title: p ? `Transfer from ${p.code}` : 'Transfer' }} />
-      <ErrorText>{parent.error}</ErrorText>
+      <ErrorText onRetry={() => void parent.reload()}>{parent.error}</ErrorText>
+      {parent.loading && !p && <Muted>Loading…</Muted>}
       {p && (
         <Card>
-          <Muted>Parent</Muted>
-          <Text style={styles.codeSmall}>{p.code}</Text>
-          <Text style={{ color: colors.muted }}>{p.strains?.name}</Text>
+          <Text style={s.eyebrow}>Parent</Text>
+          <Text style={s.code}>{p.code}</Text>
+          <Muted>{p.strains?.name}</Muted>
         </Card>
       )}
       <Stepper label="How many" value={count} onChange={setCount} min={1} max={100} />
       <Choices<Medium> label="Onto" value={medium} onChange={setMedium} options={TRANSFER_MEDIA} />
       <Choices<string> label="Media batch" value={chosenBatch} onChange={setBatchId} options={batchOptions} />
-      {fitting.length === 0 && (
+      <ErrorText onRetry={() => void batches.reload()}>{batches.error}</ErrorText>
+      {batches.loading && !batches.data && <Muted>Loading batches…</Muted>}
+      {batches.data && fitting.length === 0 && (
         <Muted>
           No {kind === 'lc' ? 'LC ' : kind === 'agar' ? 'agar ' : ''}batches logged yet. Log them under Batches and runs
           so the contamination trace can compare them.
@@ -119,7 +124,7 @@ export default function Transfer() {
       )}
       <Field label="Location (optional)" value={location} onChangeText={setLocation} placeholder="Flow hood shelf 2" />
       <ErrorText>{error}</ErrorText>
-      <Button title={`Create ${count}`} onPress={submit} busy={busy} disabled={!p} />
+      <Button title={`Create ${count}`} icon="check" onPress={submit} busy={busy} disabled={!p} />
     </Screen>
   );
 }

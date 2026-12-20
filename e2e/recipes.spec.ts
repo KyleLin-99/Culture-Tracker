@@ -58,6 +58,7 @@ test('editing saves a new version and keeps the old one', async ({ signedIn: pag
 
 test('log a batch from a recipe, scaled to what was made', async ({ signedIn: page, lab }) => {
   await page.goto('/batches');
+  await page.getByRole('button', { name: 'New batch' }).click();
   await page.getByText('MEA 2% v1', { exact: true }).click();
   await page.getByLabel('Batch size (ml)').fill('250');
   await expect(page.getByText('For 250 ml')).toBeVisible();

@@ -4,6 +4,7 @@ import { ACCOUNT_ID, expect, PNG_1X1, test } from './fixtures';
 
 /** Taps a photo button and hands the browser's file chooser a tiny PNG. */
 async function choosePhoto(page: Page, button: 'Choose photo' | 'Take photo' = 'Choose photo') {
+  await page.getByRole('button', { name: 'Add photo' }).click();
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: button }).click(),
@@ -16,6 +17,7 @@ test('photo buttons stay hidden while the flag is off', async ({ signedIn: page 
   await expect(page.getByText('History', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Choose photo' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Take photo' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add photo' })).toHaveCount(0);
 });
 
 test('with the flag on, a photo is shrunk, uploaded to the lab\'s folder and shown in the history', async ({ signedIn: page, lab }) => {
@@ -50,6 +52,7 @@ test('a photo can be removed, with a confirmation', async ({ signedIn: page, lab
 test('cancelling the picker adds nothing', async ({ signedIn: page, lab }) => {
   lab.flags = ['photos'];
   await page.goto('/items/t-1');
+  await page.getByRole('button', { name: 'Add photo' }).click();
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Choose photo' }).click()]);
   await chooser.setFiles([]);
   await page.waitForTimeout(300);
@@ -78,5 +81,6 @@ test("a viewer sees the lab's photos but can't add or remove them", async ({ sig
   await expect(page.getByRole('img', { name: 'Culture photo' })).toBeVisible();
   await expect(page.getByText('day 3')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Choose photo' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add photo' })).toHaveCount(0);
   await expect(page.getByText('Remove', { exact: true })).toHaveCount(0);
 });

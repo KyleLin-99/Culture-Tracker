@@ -13,8 +13,8 @@ test('the contamination trace ranks the bad sterilization run from real data', a
 
 test('home shows the lab and finds a culture by code', async ({ signedIn: page }) => {
   await page.goto('/');
-  await expect(page.getByText("Kyle's Lab · KL")).toBeVisible();
-  await page.getByPlaceholder('Culture code').fill(' s-2a ');
+  await expect(page.getByTestId('home-lab')).toHaveText("Kyle's Lab");
+  await page.getByRole('textbox', { name: 'Culture code' }).fill(' s-2a ');
   await expect(page.getByText('S-2A', { exact: true })).toBeVisible();
 });
 
@@ -28,7 +28,7 @@ test('lineage comes back from the server in tree order', async ({ signedIn: page
 
 test('a transfer creates real cultures with the next codes', async ({ signedIn: page, seed, db }) => {
   await page.goto(`/items/${seed.ids['S-3']}/transfer`);
-  await page.getByLabel('More').click();
+  await page.getByLabel('One more').click();
   await page.getByRole('button', { name: 'Create 2' }).click();
   await expect(page.getByText('S-3B', { exact: true })).toBeVisible();
   await expect(page.getByText('S-3C', { exact: true })).toBeVisible();
@@ -40,7 +40,7 @@ test('a transfer creates real cultures with the next codes', async ({ signedIn: 
 test('backups are numbered by the database', async ({ signedIn: page, seed }) => {
   await page.goto(`/items/${seed.ids['S-2A']}`);
   await page.getByRole('button', { name: 'Make backups' }).click();
-  await page.getByLabel('More').click();
+  await page.getByLabel('One more').click();
   await page.getByRole('button', { name: 'Create 2 backups' }).click();
   await expect(page.getByText('S-2A(1)', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('S-2A(2)', { exact: true }).first()).toBeVisible();
@@ -48,8 +48,10 @@ test('backups are numbered by the database', async ({ signedIn: page, seed }) =>
 
 test('a sterilization run and batch get their codes from the database', async ({ signedIn: page }) => {
   await page.goto('/batches');
+  await page.getByRole('button', { name: 'New run' }).click();
   await page.getByRole('button', { name: 'Log run' }).click();
   await expect(page.getByText('Logged SR-003. Write the code on the jar or sleeve.')).toBeVisible();
+  await page.getByRole('button', { name: 'New batch' }).click();
   await page.getByRole('button', { name: 'Log batch' }).click();
   await expect(page.getByText('Logged MB-003. Write the code on the jar or sleeve.')).toBeVisible();
 });
@@ -65,6 +67,6 @@ test('marking a plate relabeled saves to the server', async ({ signedIn: page, s
 
 test("another lab's cultures never show up", async ({ signedIn: page }) => {
   await page.goto('/');
-  await page.getByPlaceholder('Culture code').fill('ZZ');
+  await page.getByRole('textbox', { name: 'Culture code' }).fill('ZZ');
   await expect(page.getByText('No culture with that code.')).toBeVisible();
 });

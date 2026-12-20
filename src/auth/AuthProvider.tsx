@@ -6,7 +6,7 @@ import type { Membership } from '@/domain/types';
 import { supabase } from '@/lib/supabase';
 import { clearLocalCopy, unsentChangeCount } from '@/offline/engine';
 
-import { checkLabSwitch, pickCurrentLab, sortByLabName } from './currentLab';
+import { checkLabSwitch, checkSignOut, pickCurrentLab, sortByLabName } from './currentLab';
 
 /** Remembers which lab you were working in (a convenience; fine if storage is unavailable). */
 const CURRENT_LAB = 'current-lab';
@@ -26,7 +26,8 @@ type AuthState = {
    * while changes are still waiting to be sent.
    */
   switchLab: (accountId: string) => Promise<void>;
-  signOut: () => Promise<void>;
+  /** Refuses with UnsentChangesError while changes wait to sync, unless `confirmed`. */
+  signOut: (confirmed?: boolean) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -102,7 +103,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setCurrentId(accountId);
       await AsyncStorage.setItem(CURRENT_LAB, accountId).catch(() => {});
     },
-    signOut: async () => {
+    signOut: async (confirmed = false) => {
+      await checkSignOut(unsentChangeCount, confirmed);
       await supabase.auth.signOut();
       await clearLocalCopy(); // the lab's records don't stay on a signed-out phone
     },

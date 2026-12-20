@@ -8,14 +8,16 @@ import { FlagsProvider } from '@/lib/flags';
 import { startSync } from '@/offline/engine';
 import { HomeButton } from '@/ui/HomeButton';
 import { SyncIndicator } from '@/ui/SyncIndicator';
-import { colors, space } from '@/ui/theme';
+import { family, space } from '@/ui/theme';
+import { useTheme } from '@/ui/ThemeProvider';
 
-// Home always sits under every other screen, so a page opened from a link or
-// a refresh on web still has a way back.
-export const unstable_settings = { initialRouteName: 'index' };
+// The tabs (Home, Strains, Lab, More) always sit under every other screen, so a
+// page opened from a link or a refresh on web still has a way back.
+export const unstable_settings = { initialRouteName: '(tabs)' };
 
 export default function AppLayout() {
   const { account_id, initials, role } = useMembership();
+  const { c } = useTheme();
   // Set while rendering, so screens below see the right lab on their first load.
   setCurrentLab(account_id);
 
@@ -37,21 +39,21 @@ export default function AppLayout() {
     <FlagsProvider>
     <Stack
       screenOptions={({ route }) => ({
-        headerStyle: { backgroundColor: colors.bg },
-        headerTintColor: colors.text,
+        headerStyle: { backgroundColor: c.surface },
+        headerTintColor: c.text,
+        headerTitleStyle: { fontFamily: family.heading },
         headerShadowVisible: false,
-        contentStyle: { backgroundColor: colors.bg },
+        contentStyle: { backgroundColor: c.bg },
         headerBackTitle: 'Back',
         headerRight: () => (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <SyncIndicator />
-            {route.name !== 'index' && <HomeButton />}
+            {route.name !== '(tabs)' && <HomeButton />}
           </View>
         ),
       })}
     >
-      <Stack.Screen name="index" options={{ title: 'Culture Tracker' }} />
-      <Stack.Screen name="strains/index" options={{ title: 'Strains' }} />
+      <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Culture Tracker' }} />
       <Stack.Screen name="strains/[id]" options={{ title: 'Strain' }} />
       <Stack.Screen name="items/[id]/index" options={{ title: 'Culture' }} />
       <Stack.Screen name="items/[id]/transfer" options={{ title: 'Transfer' }} />

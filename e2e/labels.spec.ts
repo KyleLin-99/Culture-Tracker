@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { expect, STRAIN_ID, test } from './fixtures';
+import { expect, openTab, STRAIN_ID, test } from './fixtures';
 
 // A real print() can open a print dialog that blocks the browser. Swap it, in
 // every frame (the labels print from their own frame), for a counter on the page.
@@ -51,7 +51,7 @@ test('the label stock choice is remembered', async ({ signedIn: page }) => {
 
 test('new transfers go straight to printing their labels', async ({ signedIn: page }) => {
   await page.goto('/items/t-3/transfer');
-  await page.getByLabel('More').click();
+  await page.getByLabel('One more').click();
   await page.getByRole('button', { name: 'Create 2' }).click();
   await page.getByRole('button', { name: 'Print 2 labels' }).click();
 
@@ -72,7 +72,7 @@ test('home has a scanner, with typing the code as the fallback', async ({ signed
   await page.getByRole('button', { name: 'Scan label' }).click();
   await expect(page.getByText('Type the code instead').filter({ visible: true })).toBeVisible();
   await page.getByRole('link', { name: 'Type the code instead' }).filter({ visible: true }).click();
-  await expect(page.getByPlaceholder('Culture code')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Culture code' })).toBeVisible();
 });
 
 // Kyle's validation feedback: pick cultures here, copies, fill a sheet, start part-way, QR only.
@@ -83,6 +83,7 @@ const radio = (page: Page, name: string) => page.getByRole('radio', { name, exac
 
 test('print labels from Home, picking cultures by strain and generation', async ({ signedIn: page, lab }) => {
   await page.goto('/');
+  await openTab(page, 'Lab');
   await page.getByRole('button', { name: 'Print labels' }).click();
   await expect(page.getByText('No cultures yet. Pick some below.')).toBeVisible();
   await expect(page.getByTestId('label-preview')).toHaveCount(0);
@@ -154,7 +155,7 @@ test('fill the sheet, starting part-way down a used one', async ({ signedIn: pag
   await expect(page.getByRole('button', { name: 'Print 30 labels' })).toBeVisible();
   await expect(page.getByText(/That's \d+ sheets/)).toHaveCount(0);
 
-  for (let i = 0; i < 3; i += 1) await page.getByLabel('More').click(); // start at label 4
+  for (let i = 0; i < 3; i += 1) await page.getByLabel('One more').click(); // start at label 4
   await expect(page.getByRole('button', { name: 'Print 27 labels' })).toBeVisible();
   await page.getByRole('button', { name: 'Print 27 labels' }).click();
   const html = await printed(page);
@@ -189,7 +190,7 @@ test('a Brother roll has no fill or start position, and falls back to 1 copy', a
   await page.goto('/labels?ids=t-1');
   await page.getByText('Letter sheet, 30 labels').click();
   await radio(page, 'Fill the sheet').click();
-  await page.getByLabel('More').click();
+  await page.getByLabel('One more').click();
   await expect(page.getByRole('button', { name: 'Print 29 labels' })).toBeVisible();
 
   await page.getByText('Brother 29 × 90 mm').click();
