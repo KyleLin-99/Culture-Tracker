@@ -6,14 +6,17 @@ import { errorMessage } from '@/lib/supabase';
 import { useData } from '@/lib/useData';
 import { useSyncStatus } from '@/offline/status';
 
-import { Button, Card, ErrorText, Muted, SectionTitle, styles } from './components';
-import { colors, font, space } from './theme';
+import { Button, Card, ErrorText, Muted, SectionTitle, useStyles } from './components';
+import { font, space } from './theme';
+import { useTheme } from './ThemeProvider';
 
 /**
  * Home-screen to-dos from offline work: plates to relabel after a code
  * conflict, and changes the server refused. Shows nothing when there are none.
  */
 export function PendingWork() {
+  const { c } = useTheme();
+  const styles = useStyles();
   const sync = useSyncStatus();
   const key = `${sync.lastSyncedAt}|${sync.pending}|${sync.failed}`;
   const relabels = useData(listRelabels, key);
@@ -46,7 +49,7 @@ export function PendingWork() {
             <Card key={r.id}>
               <View style={[styles.row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
                 <Text style={styles.codeSmall}>
-                  {r.old_code} <Text style={{ color: colors.muted }}>→</Text> {r.new_code}
+                  {r.old_code} <Text style={{ color: c.muted }}>→</Text> {r.new_code}
                 </Text>
                 <Button title="Done" variant="secondary" onPress={() => act(() => resolveRelabel(r.id))} />
               </View>
@@ -62,7 +65,7 @@ export function PendingWork() {
           {refused.map((f) => (
             <Card key={f.seq}>
               <Text style={styles.body}>{f.summary}</Text>
-              <Text style={{ color: colors.danger, fontSize: font.small }}>{f.error}</Text>
+              <Text style={{ color: c.danger, fontSize: font.small }}>{f.error}</Text>
               <Button title="Dismiss" variant="secondary" onPress={() => act(() => dismissFailedChange(f.seq))} />
             </Card>
           ))}

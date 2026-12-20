@@ -12,6 +12,12 @@ test('share a strain lineage link, then turn it off', async ({ signedIn: page, l
   await expect(page.getByTestId('share-link-row')).toHaveCount(1);
 
   await share.getByRole('link', { name: 'Turn off' }).click();
+  await expect(share.getByText("Turn off this link? Anyone who has it won't be able to open the tree any more.")).toBeVisible();
+  await share.getByRole('button', { name: 'Keep' }).click(); // changing your mind leaves it on
+  await expect(page.getByTestId('share-link-row')).toHaveCount(1);
+
+  await share.getByRole('link', { name: 'Turn off' }).click();
+  await share.getByRole('button', { name: 'Turn off link' }).click();
   await expect(page.getByTestId('share-link-row')).toHaveCount(0);
 });
 

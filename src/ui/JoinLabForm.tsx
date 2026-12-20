@@ -5,8 +5,17 @@ import { errorMessage } from '@/lib/supabase';
 
 import { Button, ErrorText, Field } from './components';
 
-/** Join a lab with the code its owner sent (ABCD-EFGH) and your initials for labels. */
-export function JoinLabForm({ onJoined }: { onJoined: (accountId: string) => Promise<void> }) {
+/**
+ * Join a lab with the code its owner sent (ABCD-EFGH) and your initials for labels.
+ * `variant` lets a screen whose main job is something else show "Join lab" as a secondary button.
+ */
+export function JoinLabForm({
+  onJoined,
+  variant = 'primary',
+}: {
+  onJoined: (accountId: string) => Promise<void>;
+  variant?: 'primary' | 'secondary';
+}) {
   const [code, setCode] = useState('');
   const [initials, setInitials] = useState('');
   const [busy, setBusy] = useState(false);
@@ -43,7 +52,7 @@ export function JoinLabForm({ onJoined }: { onJoined: (accountId: string) => Pro
         placeholder="KL"
       />
       <ErrorText>{error}</ErrorText>
-      <Button title="Join lab" busy={busy} onPress={join} />
+      <Button title="Join lab" variant={variant} busy={busy} onPress={join} />
     </>
   );
 }

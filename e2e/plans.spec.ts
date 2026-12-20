@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, openTab, test } from './fixtures';
 
 test('a new person turned away because the app is full can join the waitlist', async ({ page, lab }) => {
   lab.status.open = false;
@@ -23,13 +23,14 @@ test('an app older than the server minimum asks for an update', async ({ signedI
   lab.status.min_app_version = '99.0.0';
   await page.goto('/');
   await expect(page.getByTestId('update-required')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'People' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'More' })).toHaveCount(0);
 });
 
 test('a notice from the server shows above the app', async ({ signedIn: page, lab }) => {
   lab.status.message = 'Maintenance tonight at 10pm.';
   await page.goto('/');
   await expect(page.getByTestId('app-notice')).toHaveText('Maintenance tonight at 10pm.');
+  await openTab(page, 'More');
   await expect(page.getByRole('button', { name: 'People' })).toBeVisible();
 });
 

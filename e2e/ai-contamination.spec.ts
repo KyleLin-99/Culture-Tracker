@@ -3,6 +3,7 @@ import { type Page } from '@playwright/test';
 import { ACCOUNT_ID, expect, PNG_1X1, test } from './fixtures';
 
 async function addPhoto(page: Page) {
+  await page.getByRole('button', { name: 'Add photo' }).click();
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: 'Choose photo' }).click(),

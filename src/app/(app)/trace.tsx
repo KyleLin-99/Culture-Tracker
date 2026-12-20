@@ -5,7 +5,7 @@ import { daysAgoLocal } from '@/domain/cultureCode';
 import { describeRow, FACTOR_LABEL, formatP, formatRisk, strength, STRENGTH_LABEL } from '@/domain/trace';
 import { contaminationTrace } from '@/lib/api';
 import { useData } from '@/lib/useData';
-import { Card, Choices, ErrorText, Muted, Screen, StatusPill, styles } from '@/ui/components';
+import { Card, Choices, ErrorText, Muted, Screen, StatusPill, useStyles } from '@/ui/components';
 import { space } from '@/ui/theme';
 
 const WINDOWS = [
@@ -18,6 +18,7 @@ const WINDOWS = [
 // Ranks what the contaminated cultures in a window have in common that the
 // clean ones don't: parent, media batch, sterilization run, day made.
 export default function Trace() {
+  const st = useStyles();
   const [days, setDays] = useState('60');
   const trace = useData(() => contaminationTrace(daysAgoLocal(Number(days))), days);
 
@@ -29,14 +30,15 @@ export default function Trace() {
   return (
     <Screen>
       <Choices<string> label="Cultures made in the last" value={days} onChange={setDays} options={WINDOWS} />
-      <ErrorText>{trace.error}</ErrorText>
+      <ErrorText onRetry={() => void trace.reload()}>{trace.error}</ErrorText>
+      {trace.loading && <Muted>Loading…</Muted>}
 
-      {!trace.loading && rows.length === 0 && (
+      {!trace.loading && !trace.error && rows.length === 0 && (
         <Muted>No contaminated cultures in this window. Mark a culture contaminated from its screen and it shows up here.</Muted>
       )}
 
       {rows.length > 0 && (
-        <Text style={styles.body}>
+        <Text style={st.body}>
           Comparing {contaminated} contaminated with {clean} clean cultures.{' '}
           {leads.length ? `${leads.length} likely cause${leads.length === 1 ? '' : 's'}:` : 'Nothing stands out yet.'}
         </Text>
@@ -47,13 +49,13 @@ export default function Trace() {
           const s = strength(r);
           return (
             <Card key={`${r.factor}:${r.factor_id}`}>
-              <View style={[styles.row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-                <Text style={styles.codeSmall}>
+              <View style={[st.row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
+                <Text style={[st.bodyStrong, { flexShrink: 1 }]}>
                   {FACTOR_LABEL[r.factor]} {r.factor === 'made_on' ? '' : r.label}
                 </Text>
                 <StatusPill status={s === 'strong' ? 'contaminated' : s === 'possible' ? 'warn' : 'used'} label={STRENGTH_LABEL[s]} />
               </View>
-              <Text style={styles.body}>{describeRow(r)}</Text>
+              <Text style={st.body}>{describeRow(r)}</Text>
               <Muted>
                 {formatRisk(r.relative_risk)} · {formatP(r.p_value)}
               </Muted>

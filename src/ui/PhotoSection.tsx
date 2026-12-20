@@ -7,8 +7,9 @@ import { addPhoto, analyzePhoto, answerAnalysis } from '@/lib/api';
 import { pickPhoto, type PhotoSource } from '@/lib/photos';
 import { errorMessage } from '@/lib/supabase';
 
-import { Button, Card, ErrorText, Muted, styles } from './components';
-import { colors, space } from './theme';
+import { Button, Card, ErrorText, Muted, useStyles } from './components';
+import { space } from './theme';
+import { useTheme } from './ThemeProvider';
 
 /** Take or choose a photo of a culture; it is saved to the timeline (offline: queued). */
 export function AddPhoto({
@@ -20,6 +21,7 @@ export function AddPhoto({
   itemId: string;
   onAdded: () => void;
 }) {
+  const styles = useStyles();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,14 +60,15 @@ export function AddPhoto({
  * One photo in the history. `url` is a short-lived address for a saved photo; a photo
  * still waiting to upload shows from the phone's own copy (`localUri`).
  */
-export function PhotoImage({ url, localUri }: { url: string | undefined; localUri: string | null | undefined }) {
+export function PhotoImage({ url, localUri, label = 'Culture photo' }: { url: string | undefined; localUri: string | null | undefined; label?: string }) {
+  const { c } = useTheme();
   const uri = localUri || url;
   if (!uri) return <Muted>Photo (connect to view it)</Muted>;
   return (
     <Image
-      accessibilityLabel="Culture photo"
+      accessibilityLabel={label}
       source={{ uri }}
-      style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 8, backgroundColor: colors.border }}
+      style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 8, backgroundColor: c.cardAlt }}
       resizeMode="cover"
     />
   );
@@ -89,6 +92,7 @@ export function AnalysisBlock({
   /** Called after confirming a suggestion that names a contaminant (a label to prefill). */
   onConfirmedContaminant: (label: string) => void;
 }) {
+  const styles = useStyles();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

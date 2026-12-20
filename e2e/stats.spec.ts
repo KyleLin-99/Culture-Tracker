@@ -1,4 +1,4 @@
-import { expect, type Lab, test } from './fixtures';
+import { expect, type Lab, openTab, test } from './fixtures';
 
 /** The local date n days ago, as the app computes it. */
 function daysAgo(n: number): string {
@@ -34,6 +34,7 @@ test('contamination by recipe, then by generation', async ({ signedIn: page, lab
   plate(lab, { ...pda, generation: 2 });
   plate(lab, { generation: 3 });
   await page.goto('/');
+  await openTab(page, 'Lab');
   await page.getByRole('button', { name: 'Stats' }).click();
 
   await expect(page.getByTestId('stats-overall')).toHaveText('2 of 5 plates contaminated (40%)');

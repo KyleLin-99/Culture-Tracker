@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, openTab, test } from './fixtures';
 
 const user = (id: string, email: string, extra = {}) => ({
   user_id: id, email, tier: 'standard', early_access: false, is_admin: false,
@@ -7,6 +7,7 @@ const user = (id: string, email: string, extra = {}) => ({
 
 test('regular people see no back-office entry', async ({ signedIn: page }) => {
   await page.goto('/');
+  await openTab(page, 'More');
   await expect(page.getByRole('button', { name: 'About' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Back office' })).toHaveCount(0);
 });
@@ -15,6 +16,7 @@ test('an admin changes a plan and sees it in the audit log', async ({ signedIn: 
   lab.admin.isAdmin = true;
   lab.admin.users = [user('u1', 'kyle@example.com', { is_admin: true, tier: 'special' }), user('u2', 'friend@example.com')];
   await page.goto('/');
+  await openTab(page, 'More');
   await page.getByRole('button', { name: 'Back office' }).click();
   await expect(page.getByTestId('admin-users')).toContainText('2 of 25 people');
 
@@ -45,6 +47,13 @@ test('an admin closes sign-ups and turns a flag on for early access', async ({ s
   lab.admin.flags = [{ key: 'photo_timeline', enabled: false, early_access_only: true, description: '' }];
   await page.goto('/admin');
   await page.getByRole('button', { name: /New sign-ups are open/ }).click();
+  // It asks first: Cancel changes nothing.
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('button', { name: /New sign-ups are open/ })).toBeVisible();
+  expect(lab.rpcCalls.filter((c) => c.fn === 'admin_set_setting')).toEqual([]);
+
+  await page.getByRole('button', { name: /New sign-ups are open/ }).click();
+  await page.getByRole('button', { name: 'Close sign-ups' }).click();
   await expect(page.getByRole('button', { name: /New sign-ups are closed/ })).toBeVisible();
   expect(lab.rpcCalls.find((c) => c.fn === 'admin_set_setting')?.body).toEqual({ p_key: 'signups_open', p_value: false });
 

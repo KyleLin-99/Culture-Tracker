@@ -1,12 +1,15 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Text } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 
 import { useMembership } from '@/auth/AuthProvider';
 import { type FeedbackKind, sendFeedback } from '@/lib/api';
 import { errorMessage } from '@/lib/supabase';
 import { formatVersion, getVersionInfo } from '@/lib/version';
-import { Button, Choices, ErrorText, Field, Muted, Screen, SectionTitle, styles } from '@/ui/components';
+import { Button, Card, Choices, ErrorText, Field, Muted, Screen, SectionTitle, useStyles } from '@/ui/components';
+import { Icon } from '@/ui/Icon';
+import { space } from '@/ui/theme';
+import { useTheme } from '@/ui/ThemeProvider';
 
 const KINDS: { value: FeedbackKind; label: string }[] = [
   { value: 'bug', label: 'Something broke' },
@@ -16,6 +19,8 @@ const KINDS: { value: FeedbackKind; label: string }[] = [
 
 /** Send the app's owner a message. Optionally includes the app version and platform (never lab data). */
 export default function Feedback() {
+  const s = useStyles();
+  const { c } = useTheme();
   const { role } = useMembership();
   const [kind, setKind] = useState<FeedbackKind>('bug');
   const [message, setMessage] = useState('');
@@ -44,7 +49,14 @@ export default function Feedback() {
     return (
       <Screen>
         <SectionTitle>Thank you</SectionTitle>
-        <Text style={styles.body} testID="feedback-sent">Your message was sent.</Text>
+        <Card>
+          <View style={s.row}>
+            <Icon name="check" color={c.active} />
+            <Text style={[s.body, { flex: 1 }]} testID="feedback-sent">
+              Your message was sent.
+            </Text>
+          </View>
+        </Card>
         <Button title="Done" onPress={() => router.back()} />
       </Screen>
     );
@@ -53,7 +65,16 @@ export default function Feedback() {
   return (
     <Screen>
       <Choices<FeedbackKind> label="What is it?" value={kind} options={KINDS} onChange={setKind} />
-      <Field label="Message" value={message} onChangeText={setMessage} multiline numberOfLines={6} maxLength={4000} placeholder="Tell me what happened or what you'd like" />
+      <Field
+        label="Message"
+        value={message}
+        onChangeText={setMessage}
+        multiline
+        numberOfLines={6}
+        maxLength={4000}
+        placeholder="Tell me what happened or what you'd like"
+        style={[s.input, { minHeight: 140, paddingTop: space.md, textAlignVertical: 'top' }]}
+      />
       <Choices<'yes' | 'no'>
         label="Include app version and device type?"
         value={withInfo}

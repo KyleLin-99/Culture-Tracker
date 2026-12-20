@@ -7,7 +7,7 @@ import { KIND_LABEL, RECIPE_TEMPLATES } from '@/domain/recipes';
 import type { Ingredient, MediaKind } from '@/domain/types';
 import { recipeVersions, saveRecipe } from '@/lib/api';
 import { errorMessage } from '@/lib/supabase';
-import { Button, Card, Choices, ErrorText, Field, LinkText, Muted, Screen, SectionTitle, styles } from '@/ui/components';
+import { Button, Card, Choices, ErrorText, Field, LinkText, Loading, Muted, Screen, SectionTitle, useStyles } from '@/ui/components';
 import { space } from '@/ui/theme';
 
 const KINDS: { value: MediaKind; label: string }[] = (['agar', 'lc', 'other'] as const).map((k) => ({
@@ -23,6 +23,7 @@ const num = (t: string) => Number(t.replace(',', '.'));
 
 /** New recipe, or (with ?familyId) the next version of one. */
 export default function EditRecipe() {
+  const s = useStyles();
   const { familyId } = useLocalSearchParams<{ familyId?: string }>();
   const { account_id } = useMembership();
   const canWrite = useCanWrite();
@@ -35,6 +36,8 @@ export default function EditRecipe() {
   const [nextVersion, setNextVersion] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Editing: wait for the newest version before showing the form, so typing isn't overwritten.
+  const [loading, setLoading] = useState(!!familyId);
 
   // Editing: start from the newest version.
   useEffect(() => {
@@ -50,7 +53,8 @@ export default function EditRecipe() {
         setSteps(latest.steps ?? '');
         setNextVersion(latest.version + 1);
       })
-      .catch((e) => live && setError(errorMessage(e)));
+      .catch((e) => live && setError(errorMessage(e)))
+      .finally(() => live && setLoading(false));
     return () => {
       live = false;
     };
@@ -102,6 +106,8 @@ export default function EditRecipe() {
     );
   }
 
+  if (loading) return <Loading />;
+
   return (
     <Screen>
       <Stack.Screen options={{ title: familyId ? `Edit ${name || 'recipe'}` : 'New recipe' }} />
@@ -112,7 +118,7 @@ export default function EditRecipe() {
       ) : (
         <View style={{ gap: space.xs }}>
           <Muted>Start from a common recipe, then change it to match yours:</Muted>
-          <View style={[styles.row, { gap: space.lg, flexWrap: 'wrap' }]}>
+          <View style={[s.row, { gap: space.lg, flexWrap: 'wrap' }]}>
             {RECIPE_TEMPLATES.map((t) => (
               <LinkText key={t.name} title={t.name} onPress={() => applyTemplate(t)} />
             ))}
@@ -124,12 +130,14 @@ export default function EditRecipe() {
       <Choices<MediaKind> label="Kind" value={kind} onChange={setKind} options={KINDS} />
       <Field label="Makes (ml)" value={volume} onChangeText={setVolume} keyboardType="numeric" placeholder="500" />
 
-      <SectionTitle>Ingredients</SectionTitle>
-      <Muted>Amounts for the batch size above. They scale when you make more or less.</Muted>
+      <View style={{ gap: space.sm }}>
+        <SectionTitle>Ingredients</SectionTitle>
+        <Muted>Amounts for the batch size above. They scale when you make more or less.</Muted>
+      </View>
       {rows.map((r, i) => (
-        <Card key={i}>
+        <Card key={i} style={{ gap: space.md }}>
           <Field label={`Ingredient ${i + 1}`} value={r.name} onChangeText={(t) => setRow(i, { name: t })} placeholder="Light malt extract" />
-          <View style={[styles.row, { alignItems: 'flex-start' }]}>
+          <View style={[s.row, { alignItems: 'flex-start' }]}>
             <View style={{ flex: 1 }}>
               <Field
                 label="Amount"
@@ -148,7 +156,7 @@ export default function EditRecipe() {
           )}
         </Card>
       ))}
-      <Button title="Add ingredient" variant="secondary" onPress={() => setRows((rs) => [...rs, blankRow()])} />
+      <Button title="Add ingredient" icon="plus" variant="secondary" onPress={() => setRows((rs) => [...rs, blankRow()])} />
 
       <Field
         label="Steps (optional)"
@@ -159,7 +167,7 @@ export default function EditRecipe() {
       />
 
       <ErrorText>{error}</ErrorText>
-      <Button title={familyId ? `Save version ${nextVersion ?? ''}`.trim() : 'Save recipe'} busy={busy} onPress={save} />
+      <Button title={familyId ? `Save version ${nextVersion ?? ''}`.trim() : 'Save recipe'} icon="check" busy={busy} onPress={save} />
     </Screen>
   );
 }

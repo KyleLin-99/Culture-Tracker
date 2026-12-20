@@ -6,11 +6,14 @@ import { labelDate, MEDIUM_LABEL, todayLocal } from '@/domain/cultureCode';
 import { activeBackups, backupRefreshDays } from '@/lib/api';
 import { useData } from '@/lib/useData';
 
-import { Card, ErrorText, LinkText, Muted, SectionTitle, styles } from './components';
-import { colors, space } from './theme';
+import { Card, ErrorText, LinkText, Muted, SectionTitle, useStyles } from './components';
+import { space } from './theme';
+import { useTheme } from './ThemeProvider';
 
 /** Home-screen list of backups past (or close to) their refresh age. Hidden when none. */
 export function BackupsDue() {
+  const { c } = useTheme();
+  const styles = useStyles();
   const data = useData(async () => {
     const [backups, days] = await Promise.all([activeBackups(), backupRefreshDays()]);
     return backupsDue(backups, days, todayLocal());
@@ -25,7 +28,7 @@ export function BackupsDue() {
       {data.data.map((d) => (
         <Card key={d.backup.id} onPress={() => router.push({ pathname: '/items/[id]', params: { id: d.backup.id } })}>
           <Text style={styles.codeSmall}>{d.backup.code}</Text>
-          <Text style={{ color: d.state === 'overdue' ? colors.warn : colors.muted }} testID="due-text">
+          <Text style={{ color: d.state === 'overdue' ? c.warn : c.muted }} testID="due-text">
             {dueText(d.overdueDays)} · {MEDIUM_LABEL[d.backup.medium]} made {labelDate(d.backup.made_on)}
             {d.backup.strains?.name ? ` · ${d.backup.strains.name}` : ''}
           </Text>

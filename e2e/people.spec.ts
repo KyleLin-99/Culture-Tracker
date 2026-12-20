@@ -1,7 +1,8 @@
-import { ACCOUNT_ID, expect, test } from './fixtures';
+import { ACCOUNT_ID, expect, openTab, test } from './fixtures';
 
 test('the owner sees who is in the lab, invites someone, and can cancel the invite', async ({ signedIn: page, lab }) => {
   await page.goto('/');
+  await openTab(page, 'More');
   await page.getByRole('button', { name: 'People' }).click();
   await expect(page.getByTestId('member-row')).toHaveCount(2);
   expect(await page.getByTestId('member-row').allInnerTexts()).toEqual(['KL · Owner · you', 'JD · Tech']);
@@ -14,14 +15,22 @@ test('the owner sees who is in the lab, invites someone, and can cancel the invi
   await expect(page.getByTestId('invite-row')).toContainText('Viewer · expires');
 
   await page.getByRole('link', { name: 'Cancel invite' }).click();
+  await expect(page.getByText('Cancel this invite? Its code will stop working.')).toBeVisible();
+  await expect(page.getByTestId('invite-row')).toHaveCount(1); // nothing happens until it's confirmed
+  await page.getByRole('button', { name: 'Cancel invite' }).click();
   await expect(page.getByTestId('invite-row')).toHaveCount(0);
 });
 
 test("the owner changes someone's role and removes them", async ({ signedIn: page, lab }) => {
   await page.goto('/people');
-  const jd = page.getByTestId('member-row').filter({ hasText: 'JD' }).locator('..');
-  await page.getByRole('link', { name: 'Change role' }).nth(1).click();
+  const jd = page.getByTestId('member-card').filter({ hasText: 'JD' });
+  await jd.getByRole('link', { name: 'Change role' }).click();
   await jd.getByText('Viewer', { exact: true }).click();
+  // Picking a role only shows it; nothing is saved until "Save role".
+  await expect(jd.getByText('Make JD viewer? Sees everything, changes nothing.')).toBeVisible();
+  expect(lab.rpcCalls.some((c) => c.fn === 'set_member_role')).toBe(false);
+  await expect(page.getByTestId('member-row').filter({ hasText: 'JD' })).toHaveText('JD · Tech');
+  await jd.getByRole('button', { name: 'Save role' }).click();
   await expect(page.getByTestId('member-row').filter({ hasText: 'JD' })).toHaveText('JD · Viewer');
   expect(lab.rpcCalls.find((c) => c.fn === 'set_member_role')?.body).toMatchObject({ p_role: 'viewer' });
 
@@ -33,6 +42,7 @@ test("the owner changes someone's role and removes them", async ({ signedIn: pag
 
 test('join another lab with a code, then switch between labs', async ({ signedIn: page }) => {
   await page.goto('/');
+  await openTab(page, 'More');
   await expect(page.getByTestId('current-lab')).toHaveText("Kyle's Lab · KL · Owner");
   await page.getByRole('button', { name: 'Labs' }).click();
 
@@ -43,6 +53,8 @@ test('join another lab with a code, then switch between labs', async ({ signedIn
 
   await page.getByLabel('Invite code').fill('join-2lab');
   await page.getByRole('button', { name: 'Join lab' }).click();
+  await expect(page.getByTestId('home-lab')).toHaveText('Friend Lab');
+  await openTab(page, 'More');
   await expect(page.getByTestId('current-lab')).toHaveText('Friend Lab · KL · Viewer');
   await expect(page.getByRole('button', { name: 'Lab settings' })).toHaveCount(0); // owners only
 
@@ -53,6 +65,8 @@ test('join another lab with a code, then switch between labs', async ({ signedIn
     'Owner · KL · tap to switch',
   ]);
   await page.getByText("Kyle's Lab", { exact: true }).filter({ visible: true }).click();
+  await expect(page.getByTestId('home-lab')).toHaveText("Kyle's Lab");
+  await openTab(page, 'More');
   await expect(page.getByTestId('current-lab')).toHaveText("Kyle's Lab · KL · Owner");
   await expect(page.getByRole('button', { name: 'Lab settings' })).toBeVisible();
 });
@@ -64,6 +78,7 @@ test('someone new can join a lab instead of creating one', async ({ signedIn: pa
   await page.getByLabel('Invite code').fill('JOIN-2LAB');
   await page.getByLabel('Your initials in that lab').fill('AB');
   await page.getByRole('button', { name: 'Join lab' }).click();
+  await openTab(page, 'More');
   await expect(page.getByTestId('current-lab')).toHaveText('Friend Lab · AB · Viewer');
 });
 

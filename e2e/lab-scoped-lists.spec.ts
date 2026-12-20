@@ -2,7 +2,7 @@
 // after switching labs. Row-level security allows every lab you belong to, and the
 // list reads never named the current lab. The mock below answers like RLS: all of
 // the user's labs unless the request filters by account_id.
-import { ACCOUNT_ID, expect, joinSecondLab, OTHER_LAB_ID, test } from './fixtures';
+import { ACCOUNT_ID, expect, joinSecondLab, openTab, OTHER_LAB_ID, test } from './fixtures';
 
 test('the strains list shows only the lab you are working in, before and after switching', async ({ signedIn: page, lab }) => {
   joinSecondLab(lab);
@@ -15,18 +15,17 @@ test('the strains list shows only the lab you are working in, before and after s
   await expect(page.getByText('Blue Oyster', { exact: true }).filter({ visible: true })).toHaveCount(0);
 
   // Switch inside the app (no reload), as the person did.
-  await page.getByRole('button', { name: 'Home' }).filter({ visible: true }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await openTab(page, 'More');
   await page.getByRole('button', { name: 'Switch lab' }).filter({ visible: true }).click();
   await expect(page).toHaveURL(/\/labs$/);
   await page.getByText("Kyle's Lab", { exact: true }).filter({ visible: true }).click();
-  await expect(page.getByTestId('current-lab').filter({ visible: true })).toHaveText("Kyle's Lab · KL · Owner");
+  await expect(page.getByTestId('home-lab').filter({ visible: true })).toHaveText("Kyle's Lab");
 
   const afterSwitch = page.waitForRequest(
     (r) => r.url().includes('/rest/v1/strains') && r.url().includes(`account_id=eq.${ACCOUNT_ID}`),
   );
   await expect(page).toHaveURL(/\/$/); // switching goes back home
-  await page.getByRole('button', { name: 'Strains and new origins' }).filter({ visible: true }).click();
+  await openTab(page, 'Strains');
   await expect(page).toHaveURL(/\/strains$/);
   await afterSwitch;
   await expect(page.getByText('Blue Oyster', { exact: true }).filter({ visible: true })).toBeVisible();
@@ -37,12 +36,12 @@ test('recent cultures and code search on the home screen stay in the current lab
   joinSecondLab(lab);
   const recent = page.waitForRequest((r) => r.url().includes('/rest/v1/items') && r.method() === 'GET');
   await page.goto('/');
-  await expect(page.getByTestId('current-lab').filter({ visible: true })).toHaveText('Friend Lab · KL · Tech');
+  await expect(page.getByTestId('home-lab').filter({ visible: true })).toHaveText('Friend Lab');
   expect(new URL((await recent).url()).searchParams.get('account_id')).toBe(`eq.${OTHER_LAB_ID}`);
   await expect(page.getByText('FR', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText('TBG-1', { exact: true }).filter({ visible: true })).toHaveCount(0);
 
-  await page.getByPlaceholder('Culture code').filter({ visible: true }).fill('TBG');
+  await page.getByRole('textbox', { name: 'Culture code' }).filter({ visible: true }).fill('TBG');
   await expect.poll(() => lab.rpcCalls.find((c) => c.fn === 'lookup_code')?.body).toEqual({ p_query: 'TBG', p_account_id: OTHER_LAB_ID });
   await expect(page.getByText('TBG-1', { exact: true }).filter({ visible: true })).toHaveCount(0);
 });

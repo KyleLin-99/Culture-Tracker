@@ -8,8 +8,9 @@ import { itemChecks, logCheck, removeCheck } from '@/lib/api';
 import { errorMessage } from '@/lib/supabase';
 import { useData } from '@/lib/useData';
 
-import { Button, Card, ErrorText, Field, LinkText, Muted, SectionTitle, styles } from './components';
-import { colors, font, space } from './theme';
+import { Button, Card, ErrorText, Field, LinkText, Muted, SectionTitle, useStyles } from './components';
+import { font, space } from './theme';
+import { useTheme } from './ThemeProvider';
 
 type Culture = { id: string; code: string; made_on: string; generation: number };
 
@@ -40,6 +41,8 @@ export function GrowthSection({
   /** Show "Remove" on checks (not for viewers). */
   canEdit?: boolean;
 }) {
+  const { c } = useTheme();
+  const styles = useStyles();
   const ids = [...ancestors.map((a) => a.id), culture.id];
   const checks = useData(() => itemChecks(ids), ids.join(','));
 
@@ -110,7 +113,7 @@ export function GrowthSection({
       {rates.length ? (
         <Text style={styles.body} testID="growth-rate">
           {rates.join(' · ')}
-          <Text style={{ color: colors.muted }}>
+          <Text style={{ color: c.muted }}>
             {' '}
             from {own.checks} check{own.checks === 1 ? '' : 's'}
           </Text>
@@ -120,8 +123,8 @@ export function GrowthSection({
       )}
 
       {v?.slow && (
-        <View style={{ backgroundColor: colors.warnBg, borderRadius: 12, padding: space.md }} testID="slow-warning">
-          <Text style={{ color: colors.warn, fontSize: font.body }}>
+        <View style={{ backgroundColor: c.warnBg, borderRadius: 12, padding: space.md }} testID="slow-warning">
+          <Text style={{ color: c.warn, fontSize: font.body }}>
             Growing {Math.round((1 - v.ratio!) * 100)}% slower than its ancestors ({formatRate(v.rows.at(-1)!.rate!, v.metric)} vs{' '}
             {formatRate(v.ancestorAverage!, v.metric)}). It may be losing vigor; consider going back to an earlier backup.
           </Text>
@@ -136,13 +139,13 @@ export function GrowthSection({
               <Text style={[styles.body, { width: 110 }]} numberOfLines={1}>
                 {r.code}
               </Text>
-              <View style={{ flex: 1, height: 10, backgroundColor: colors.border, borderRadius: 5, overflow: 'hidden' }}>
+              <View style={{ flex: 1, height: 10, backgroundColor: c.border, borderRadius: 5, overflow: 'hidden' }}>
                 {r.rate !== null && maxRate > 0 && (
                   <View
                     style={{
                       width: `${(r.rate / maxRate) * 100}%`,
                       height: '100%',
-                      backgroundColor: r.id === culture.id && v.slow ? colors.warn : colors.primary,
+                      backgroundColor: r.id === culture.id && v.slow ? c.warn : c.primary,
                     }}
                   />
                 )}

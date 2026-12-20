@@ -211,6 +211,7 @@ async function mockSupabase(page: Page, lab: Lab) {
     const inLab = <T extends Record<string, unknown>>(rows: T[]) =>
       rows.filter((r) => !accountFilter || r.account_id === accountFilter);
 
+    if (path.startsWith('/auth/v1/logout')) return route.fulfill({ status: 204, body: '' });
     if (path.startsWith('/auth/v1/user')) return json(session().user);
     if (path.startsWith('/auth/v1/otp')) {
       // A full app refuses new users in a trigger; GoTrue reports it like this.
@@ -570,6 +571,12 @@ async function mockSupabase(page: Page, lab: Lab) {
         lab.recipes.filter((r) => r.family_id === body.p_family_id).forEach((r) => (r.deleted_at = new Date().toISOString()));
         return json(null);
       }
+      if (fn === 'set_item_status') {
+        const row = lab.items.find((x) => x.id === body.p_item_id)!;
+        row.status = body.p_status;
+        lab.events.push({ id: `ev-status-${lab.events.length}`, account_id: ACCOUNT_ID, item_id: row.id, type: body.p_status, note: body.p_note, contam_type: body.p_contam_type, occurred_at: new Date().toISOString(), deleted_at: null });
+        return json(row);
+      }
       if (fn === 'edit_note') {
         const e = lab.events.find((x) => x.id === body.p_id);
         if (!e) return json({ message: 'Note not found' }, 400);
@@ -636,3 +643,8 @@ export const test = base.extend<{ lab: Lab; signedIn: Page }>({
 });
 
 export { expect } from '@playwright/test';
+
+/** Opens a tab from the bottom bar (Home, Strains, Lab, More). */
+export async function openTab(page: import('@playwright/test').Page, name: 'Home' | 'Strains' | 'Lab' | 'More') {
+  await page.getByRole('tab', { name }).click();
+}

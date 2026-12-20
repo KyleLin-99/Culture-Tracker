@@ -204,13 +204,14 @@ test('remove a change: Keep leaves it, Remove change removes it', async ({ signe
 
   await page.getByRole('link', { name: 'Remove', exact: true }).nth(1).click(); // #2, the flow hood
   await expect(page.getByRole('link', { name: 'Remove', exact: true })).toHaveCount(2);
-  await page.getByRole('link', { name: 'Keep' }).click();
+  await expect(page.getByText('Remove “Started using a flow hood”?', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Keep', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Remove', exact: true })).toHaveCount(3);
   await expect(page.getByText('2 · Started using a flow hood')).toBeVisible();
   expect(lab.inserts.filter((i) => i.table === 'technique_changes:update')).toEqual([]);
 
   await page.getByRole('link', { name: 'Remove', exact: true }).nth(1).click();
-  await page.getByRole('link', { name: 'Remove change' }).click();
+  await page.getByRole('button', { name: 'Remove change' }).click();
   await expect(page.getByText('Started using a flow hood')).toHaveCount(0);
   await expect(page.getByTestId('technique-compare')).toHaveCount(2);
   const updates = lab.inserts.filter((i) => i.table === 'technique_changes:update').map((i) => i.body);

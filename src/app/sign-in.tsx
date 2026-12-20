@@ -1,14 +1,20 @@
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { joinWaitlist, signupStatus } from '@/lib/api';
 import { errorMessage, supabase } from '@/lib/supabase';
-import { Button, ErrorText, Field, Muted, Screen, styles } from '@/ui/components';
-import { colors, font, space } from '@/ui/theme';
+import { Button, ErrorText, Field, Muted, useStyles } from '@/ui/components';
+import { HyphaeThread, SoilEdge } from '@/ui/soil';
+import { family, font, space } from '@/ui/theme';
+import { useTheme } from '@/ui/ThemeProvider';
 
 // Email + 6-digit code. Works the same in Expo Go, on Android and on the web,
 // with no deep-link setup. The Supabase email template must include {{ .Token }}.
 export default function SignIn() {
+  const s = useStyles();
+  const { c } = useTheme();
+  const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -71,68 +77,79 @@ export default function SignIn() {
   }
 
   return (
-    <Screen>
-      <View style={{ gap: space.sm, marginTop: space.xl * 2 }}>
-        <Text style={{ fontSize: 32, fontWeight: '800', color: colors.primary }}>Culture Tracker</Text>
-        <Text style={{ fontSize: font.body, color: colors.muted }}>Lineage records for your lab.</Text>
-      </View>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + space.xl * 2 }}>
+        {/* Topsoil: the name and what it's for */}
+        <View style={{ backgroundColor: c.surface, paddingTop: insets.top + space.xl * 2, paddingHorizontal: space.lg + 4, paddingBottom: space.xl, gap: space.sm }}>
+          <HyphaeThread />
+          <Text accessibilityRole="header" style={{ fontFamily: family.display, fontSize: 36, lineHeight: 42, color: c.text }}>
+            Culture Tracker
+          </Text>
+          <Text style={{ fontFamily: family.body, fontSize: font.body, lineHeight: 24, color: c.muted }}>
+            Track every culture, from spore to fruit.
+          </Text>
+        </View>
+        <SoilEdge above={c.surface} below={c.bg} />
 
-      {full ? (
-        <>
-          <Text style={styles.body} testID="app-full">We&apos;re full right now.</Text>
-          <Muted>
-            Culture Tracker is in a small early run. Join the waitlist and we&apos;ll email {email.trim()} when a place opens.
-          </Muted>
-          <ErrorText>{error}</ErrorText>
-          {onList ? (
-            <Text style={styles.body} testID="on-waitlist">You&apos;re on the waitlist. Thank you!</Text>
+        <View style={[s.content, { paddingHorizontal: space.lg + 4 }]}>
+          {full ? (
+            <>
+              <Text style={s.heading} testID="app-full">We&apos;re full right now.</Text>
+              <Muted>
+                Culture Tracker is in a small early run. Join the waitlist and we&apos;ll email {email.trim()} when a place opens.
+              </Muted>
+              <ErrorText>{error}</ErrorText>
+              {onList ? (
+                <Text style={s.body} testID="on-waitlist">You&apos;re on the waitlist. Thank you!</Text>
+              ) : (
+                <Button title="Join the waitlist" onPress={askForPlace} busy={busy} />
+              )}
+              <Button title="Back" variant="secondary" onPress={() => { setFull(false); setOnList(false); setError(null); }} />
+            </>
+          ) : !sentTo ? (
+            <>
+              <Field
+                label="Email"
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                autoComplete="email"
+                keyboardType="email-address"
+                placeholder="you@example.com"
+                onSubmitEditing={sendCode}
+              />
+              <ErrorText>{error}</ErrorText>
+              <Button title="Email me a code" onPress={sendCode} busy={busy} />
+            </>
           ) : (
-            <Button title="Join the waitlist" onPress={askForPlace} busy={busy} />
+            <>
+              <Text style={s.body}>We sent a sign-in code to {sentTo}.</Text>
+              <Field
+                label="Code"
+                value={code}
+                onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 8))}
+                keyboardType="number-pad"
+                autoComplete="one-time-code"
+                placeholder="123456"
+                maxLength={8}
+                onSubmitEditing={verify}
+              />
+              <ErrorText>{error}</ErrorText>
+              <Button title="Sign in" onPress={verify} busy={busy} disabled={code.length < 6} />
+              <Button
+                title="Use a different email"
+                variant="secondary"
+                onPress={() => {
+                  setSentTo(null);
+                  setCode('');
+                  setError(null);
+                }}
+              />
+              <Muted>No email? Check spam, or wait a minute and request a new code.</Muted>
+            </>
           )}
-          <Button title="Back" variant="secondary" onPress={() => { setFull(false); setOnList(false); setError(null); }} />
-        </>
-      ) : !sentTo ? (
-        <>
-          <Field
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            autoComplete="email"
-            keyboardType="email-address"
-            placeholder="you@example.com"
-            onSubmitEditing={sendCode}
-          />
-          <ErrorText>{error}</ErrorText>
-          <Button title="Email me a code" onPress={sendCode} busy={busy} />
-        </>
-      ) : (
-        <>
-          <Text style={styles.body}>We sent a sign-in code to {sentTo}.</Text>
-          <Field
-            label="Code"
-            value={code}
-            onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 8))}
-            keyboardType="number-pad"
-            autoComplete="one-time-code"
-            placeholder="123456"
-            maxLength={8}
-            onSubmitEditing={verify}
-          />
-          <ErrorText>{error}</ErrorText>
-          <Button title="Sign in" onPress={verify} busy={busy} disabled={code.length < 6} />
-          <Button
-            title="Use a different email"
-            variant="secondary"
-            onPress={() => {
-              setSentTo(null);
-              setCode('');
-              setError(null);
-            }}
-          />
-          <Muted>No email? Check spam, or wait a minute and request a new code.</Muted>
-        </>
-      )}
-    </Screen>
+        </View>
+      </ScrollView>
+    </View>
   );
 }

@@ -1,4 +1,4 @@
-import { ACCOUNT_ID, expect, type Lab, STRAIN_ID, test } from './fixtures';
+import { ACCOUNT_ID, expect, type Lab, openTab, STRAIN_ID, test } from './fixtures';
 
 /** The local date n days ago, as the app computes today (todayLocal). */
 function daysAgo(n: number): string {
@@ -48,6 +48,7 @@ test('refresh ages are set in Lab settings and change what is due', async ({ sig
   await page.goto('/');
   await expect(page.getByTestId('backups-due')).toHaveCount(0);
 
+  await openTab(page, 'More');
   await page.getByRole('button', { name: 'Lab settings' }).click();
   await expect(page.getByLabel('Agar (days)')).toHaveValue('60');
   await page.getByLabel('Agar (days)').fill('30');

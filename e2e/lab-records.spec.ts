@@ -2,6 +2,7 @@ import { expect, test } from './fixtures';
 
 test('log a sterilization run, then a media batch made in it', async ({ signedIn: page, lab }) => {
   await page.goto('/batches');
+  await page.getByRole('button', { name: 'New run' }).click();
   await page.getByPlaceholder('90').fill('45');
   await page.getByRole('button', { name: 'Log run' }).click();
   await expect(page.getByText('Logged SR-002. Write the code on the jar or sleeve.')).toBeVisible();
@@ -11,6 +12,7 @@ test('log a sterilization run, then a media batch made in it', async ({ signedIn
   });
 
   // The run just logged is picked for the next batch.
+  await page.getByRole('button', { name: 'New batch' }).click();
   await page.getByPlaceholder('MEA 2%, 500 ml').fill('PDA');
   await page.getByRole('button', { name: 'Log batch' }).click();
   await expect(page.getByText('Logged MB-002. Write the code on the jar or sleeve.')).toBeVisible();

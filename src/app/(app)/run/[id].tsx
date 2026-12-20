@@ -8,17 +8,20 @@ import {
   Card,
   ErrorText,
   LinkText,
+  Loading,
+  Menu,
   Muted,
   Screen,
   SectionTitle,
-  styles,
+  useStyles,
 } from "@/ui/components";
-import { SourcePlates } from "@/ui/SourcePlates";
+import { RecordRow, SourcePlates } from "@/ui/SourcePlates";
 import { space } from "@/ui/theme";
 
 // One sterilization run: the batches that went through it, every culture made on
 // those, and whether they contaminate more than the rest of the lab (a weak run).
 export default function RunDetail() {
+  const s = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const run = useData(() => getRun(id), id);
   const batches = useData(() => batchesInRun(id), id);
@@ -35,6 +38,8 @@ export default function RunDetail() {
   );
   const r = run.data;
 
+  if (run.loading && !r) return <Loading />;
+
   return (
     <Screen>
       <Stack.Screen options={{ title: r?.code ?? "Run" }} />
@@ -42,31 +47,44 @@ export default function RunDetail() {
         title="‹ Batches and runs"
         onPress={() => router.dismissTo("/batches")}
       />
-      <ErrorText>{run.error ?? batches.error ?? items.error}</ErrorText>
+      <ErrorText onRetry={() => void run.reload()}>{run.error}</ErrorText>
+      <ErrorText onRetry={() => void items.reload()}>{items.error}</ErrorText>
       {r && (
         <>
-          <Card>
-            <Text style={styles.codeSmall}>{r.code}</Text>
+          <Card style={{ gap: space.sm }}>
+            <Text style={s.eyebrow}>Sterilization run</Text>
+            <Text style={s.code}>{r.code}</Text>
             <Muted>{runSummary(r)}</Muted>
-            {r.notes ? <Muted>{r.notes}</Muted> : null}
+            {r.notes ? <Text style={s.body}>{r.notes}</Text> : null}
           </Card>
 
-          <SectionTitle>Batches in this run</SectionTitle>
-          {batches.data?.length === 0 && (
-            <Muted>No batches recorded for this run.</Muted>
-          )}
           <View style={{ gap: space.sm }}>
-            {batches.data?.map((b) => (
-              <Card
-                key={b.id}
-                onPress={() =>
-                  router.push({ pathname: "/batch/[id]", params: { id: b.id } })
-                }
-              >
-                <Text style={styles.codeSmall}>{b.code}</Text>
-                <Muted>{batchSummary(b, { withRun: false })}</Muted>
-              </Card>
-            ))}
+            <SectionTitle>Batches in this run</SectionTitle>
+            <ErrorText onRetry={() => void batches.reload()}>
+              {batches.error}
+            </ErrorText>
+            {batches.loading && !batches.data && <Muted>Loading…</Muted>}
+            {batches.data?.length === 0 && (
+              <Muted>No batches recorded for this run.</Muted>
+            )}
+            {!!batches.data?.length && (
+              <Menu>
+                {batches.data.map((b) => (
+                  <RecordRow
+                    key={b.id}
+                    icon="batch"
+                    code={b.code}
+                    summary={batchSummary(b, { withRun: false })}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/batch/[id]",
+                        params: { id: b.id },
+                      })
+                    }
+                  />
+                ))}
+              </Menu>
+            )}
           </View>
 
           <SourcePlates

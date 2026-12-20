@@ -1,19 +1,21 @@
 import { router } from 'expo-router';
 import { Pressable, Text } from 'react-native';
 
-import { colors, font } from './theme';
+import { family, font } from './theme';
+import { useTheme } from './ThemeProvider';
 
-/** Header button on every screen but home: back to the start in one tap, however deep you are. */
+/** Header button on screens outside the tabs: back to Home in one tap, however deep you are. */
 export function HomeButton() {
+  const { c } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Home"
       onPress={() => router.dismissTo('/')}
       hitSlop={10}
-      style={({ pressed }) => [{ paddingHorizontal: 10, paddingVertical: 6 }, pressed && { opacity: 0.6 }]}
+      style={({ pressed }) => [{ paddingHorizontal: 10, minHeight: 44, justifyContent: 'center' }, pressed && { opacity: 0.6 }]}
     >
-      <Text style={{ color: colors.primary, fontSize: font.body, fontWeight: '600' }}>Home</Text>
+      <Text style={{ color: c.link, fontSize: font.body, fontFamily: family.bodyStrong }}>Home</Text>
     </Pressable>
   );
 }
