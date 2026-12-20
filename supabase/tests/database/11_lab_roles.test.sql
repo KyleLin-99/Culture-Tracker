@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(28);
+select plan(30);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'owner@example.com'),
@@ -81,6 +81,11 @@ select throws_ok($$ select public.save_recipe(tests.lab(), null, 'PDA', 'agar', 
 select is((select count(*)::int from public.technique_changes where deleted_at is null), 1, 'a viewer reads technique changes');
 select throws_ok($$ insert into public.technique_changes (account_id, changed_on, title) values (tests.lab(), '2026-11-03', 'Viewer') $$,
   '42501', null, 'a viewer can''t add technique changes');
+select throws_ok($$ insert into public.ai_usage (account_id, user_id, kind) values (tests.lab(), auth.uid(), 'voice') $$,
+  '42501', null, 'a viewer can''t write AI usage directly');
+select throws_ok($$ insert into public.photo_analyses (account_id, event_id, kind, result, model, prompt_version)
+  values (tests.lab(), gen_random_uuid(), 'contamination', '{}', 'm', 'v1') $$,
+  '42501', null, 'a viewer can''t write AI suggestions directly');
 update public.technique_changes set title = 'Edited by viewer', deleted_at = now() where title = 'Started using a flow hood';
 reset role;
 select is((select deleted_at from public.technique_changes where title = 'Started using a flow hood'), null,

@@ -12,6 +12,7 @@ import { isAlreadyUploaded, PHOTO_BUCKET, photoKey } from '@/domain/photos';
 import { currentRecipes } from '@/domain/recipes';
 import type { StatsRow } from '@/domain/stats';
 import type {
+  PhotoAnalysis,
   ColonizationCheck,
   Ingredient,
   Invite,
@@ -689,6 +690,44 @@ export async function removePhoto(eventId: string): Promise<void> {
   }
   unwrap(await supabase.rpc('remove_photo', { p_id: eventId }));
   await afterWrite();
+}
+
+// --- AI suggestions on photos (online only) ---------------------------------
+
+/** What an Edge Function said when it refused or failed (supabase-js hides it in `context`). */
+async function functionFailure(error: unknown): Promise<Error> {
+  const ctx = (error as { context?: Response } | null)?.context;
+  try {
+    const body = (await ctx?.json()) as { error?: string; code?: string } | undefined;
+    if (body?.error) return Object.assign(new Error(body.error), { code: body.code });
+  } catch {
+    // not JSON: fall through
+  }
+  return error instanceof Error ? error : new Error('The reading failed');
+}
+
+/** Asks Claude to look at a photo; saves and returns its suggestion. Needs the `ai_contamination` flag. */
+export async function analyzePhoto(eventId: string): Promise<PhotoAnalysis> {
+  const { data, error } = await supabase.functions.invoke('analyze-photo', { body: { event_id: eventId } });
+  if (error) throw await functionFailure(error);
+  return (data as { analysis: PhotoAnalysis }).analysis;
+}
+
+/** Suggestions saved for these photos (online only; phones don't keep a copy). */
+export async function photoAnalyses(eventIds: string[]): Promise<PhotoAnalysis[]> {
+  if (!eventIds.length) return [];
+  return unwrap<PhotoAnalysis[]>(
+    await supabase
+      .from('photo_analyses')
+      .select('id, event_id, kind, result, model, prompt_version, verdict, created_at')
+      .in('event_id', eventIds)
+      .is('deleted_at', null)
+      .order('created_at'),
+  );
+}
+
+export async function answerAnalysis(id: string, verdict: 'confirmed' | 'rejected'): Promise<PhotoAnalysis> {
+  return unwrap<PhotoAnalysis>(await supabase.rpc('set_analysis_verdict', { p_id: id, p_verdict: verdict }));
 }
 
 /** Short-lived web addresses for photo files (online only), keyed by photo_key. */

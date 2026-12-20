@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { isAlreadyUploaded, MAX_PHOTO_SIDE, photoKey, scaledSize, shrinkTo } from '../photos';
+import { contaminantLabel, isAlreadyUploaded, MAX_PHOTO_SIDE, namesContaminant, photoKey, scaledSize, shrinkTo, suggestionTitle } from '../photos';
 
 describe('shrinking photos', () => {
   it('leaves a small photo alone', () => {
@@ -36,5 +36,26 @@ describe('where photos are stored', () => {
     expect(isAlreadyUploaded({ message: 'The resource already exists' })).toBe(true);
     expect(isAlreadyUploaded({ statusCode: '403', message: 'new row violates row-level security policy' })).toBe(false);
     expect(isAlreadyUploaded(null)).toBe(false);
+  });
+});
+
+describe('AI suggestions in words', () => {
+  it('says "possible" for a named contaminant, with the confidence', () => {
+    expect(suggestionTitle('trichoderma', 0.734)).toBe('Possible Trichoderma · 73%');
+    expect(suggestionTitle('cobweb_mold', 0.5)).toBe('Possible Cobweb mold · 50%');
+  });
+
+  it('doesn\'t say "possible" for a clean or unclear photo', () => {
+    expect(suggestionTitle('none', 0.9)).toBe('Looks clean · 90%');
+    expect(suggestionTitle('unclear', 0.1)).toBe("Can't tell · 10%");
+    expect(suggestionTitle(undefined, undefined)).toBe('Unclear');
+  });
+
+  it('knows which suggestions name a contaminant', () => {
+    expect(namesContaminant('bacteria')).toBe(true);
+    expect(namesContaminant('none')).toBe(false);
+    expect(namesContaminant('unclear')).toBe(false);
+    expect(namesContaminant(undefined)).toBe(false);
+    expect(contaminantLabel('yeast')).toBe('Yeast');
   });
 });

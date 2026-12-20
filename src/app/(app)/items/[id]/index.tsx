@@ -4,14 +4,14 @@ import { Text, View } from 'react-native';
 
 import { useCanWrite, useMembership } from '@/auth/AuthProvider';
 import { labelDate, MAX_CODE_LENGTH, MEDIUM_LABEL, roomLeft, STATUS_LABEL } from '@/domain/cultureCode';
-import type { Item, ItemStatus, Medium } from '@/domain/types';
-import { addNote, changeNote, createBackups, getItem, itemEvents, itemLineage, photoUrls, removePhoto, setItemStatus } from '@/lib/api';
+import type { Item, ItemStatus, Medium, PhotoAnalysis } from '@/domain/types';
+import { addNote, changeNote, createBackups, getItem, itemEvents, itemLineage, photoAnalyses, photoUrls, removePhoto, setItemStatus } from '@/lib/api';
 import { useFlag } from '@/lib/flags';
 import { errorMessage } from '@/lib/supabase';
 import { useData } from '@/lib/useData';
 import { Button, Card, Choices, ErrorText, Field, LinkText, Muted, Screen, SectionTitle, StatusPill, Stepper, styles } from '@/ui/components';
 import { GrowthSection } from '@/ui/GrowthSection';
-import { AddPhoto, PhotoImage } from '@/ui/PhotoSection';
+import { AddPhoto, AnalysisBlock, PhotoImage } from '@/ui/PhotoSection';
 import { RefreshSection } from '@/ui/RefreshSection';
 import { colors, font, space } from '@/ui/theme';
 import { TreeList } from '@/ui/TreeList';
@@ -33,6 +33,12 @@ export default function ItemDetail() {
   const lineage = useData(() => itemLineage(id, 'both'), id);
   const events = useData(() => itemEvents(id), id);
   const photosOn = useFlag('photos');
+  const aiOn = useFlag('ai_contamination');
+  const savedPhotoIds = (events.data ?? []).filter((e) => e.type === 'photo' && !e.local_uri).map((e) => e.id);
+  const analyses = useData<PhotoAnalysis[]>(
+    () => (aiOn && savedPhotoIds.length ? photoAnalyses(savedPhotoIds).catch(() => []) : Promise.resolve([])),
+    `${aiOn}:${savedPhotoIds.join(',')}`,
+  );
   // Saved photos load through short-lived addresses; one still uploading shows from the phone.
   const photoKeys = (events.data ?? []).filter((e) => e.type === 'photo' && e.photo_key && !e.local_uri).map((e) => e.photo_key as string);
   const photoLinks = useData<Record<string, string>>(
@@ -284,6 +290,21 @@ export default function ItemDetail() {
                     <PhotoImage url={e.photo_key ? photoLinks.data?.[e.photo_key] : undefined} localUri={e.local_uri} />
                     {e.note && <Text style={styles.body}>{e.note}</Text>}
                     {e.local_uri && <Muted>Waiting to upload</Muted>}
+                    {aiOn && !e.local_uri && (
+                      <AnalysisBlock
+                        eventId={e.id}
+                        analyses={(analyses.data ?? []).filter((a) => a.event_id === e.id)}
+                        canWrite={canWrite}
+                        onChanged={() => void analyses.reload()}
+                        onConfirmedContaminant={(label) => {
+                          // Offer, don't do: opens the usual "Mark contaminated" form with the type filled in.
+                          if (active && !panel) {
+                            setText(label);
+                            setPanel('contaminated');
+                          }
+                        }}
+                      />
+                    )}
                   </>
                 ) : (
                   <Text style={styles.body}>{e.note ?? e.type}</Text>

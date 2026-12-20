@@ -191,6 +191,8 @@ export type Lab = {
   flags: string[];
   /** Files the app uploaded to the photo bucket, by path. */
   uploads: string[];
+  /** AI suggestions on photos (what analyze-photo saved). */
+  analyses: Record<string, unknown>[];
   /** Every RPC call the app made: function name and request body. */
   rpcCalls: { fn: string; body: Record<string, unknown> }[];
 };
@@ -376,6 +378,23 @@ async function mockSupabase(page: Page, lab: Lab) {
       return json({ Key: path });
     }
 
+    // The AI Edge Function: saves a canned suggestion for the photo.
+    if (path === '/functions/v1/analyze-photo' && req.method() === 'POST') {
+      const { event_id } = (req.postDataJSON() ?? {}) as { event_id: string };
+      lab.rpcCalls.push({ fn: 'analyze-photo', body: { event_id } });
+      const row = {
+        id: `an-${lab.analyses.length + 1}`, event_id, kind: 'contamination', model: 'claude-test', prompt_version: 'contamination-v1',
+        result: { contaminant: 'trichoderma', confidence: 0.7, notes: 'Green patch at the lower edge.' },
+        verdict: null, created_at: '2026-11-25T12:00:00Z',
+      };
+      lab.analyses.push(row);
+      return json({ analysis: row });
+    }
+    if (path.startsWith('/rest/v1/photo_analyses')) {
+      const ids = (url.searchParams.get('event_id') ?? '').replace(/^in\.\(|\)$/g, '').split(',');
+      return json(lab.analyses.filter((a) => ids.includes(String(a.event_id))));
+    }
+
     if (path.startsWith('/rest/v1/rpc/')) {
       const fn = path.slice('/rest/v1/rpc/'.length);
       const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
@@ -383,6 +402,12 @@ async function mockSupabase(page: Page, lab: Lab) {
 
       if (fn === 'signup_status') return json(lab.status);
       if (fn === 'my_flags') return json(lab.flags);
+      if (fn === 'set_analysis_verdict') {
+        const a = lab.analyses.find((x) => x.id === body.p_id);
+        if (!a) return json({ message: 'Suggestion not found', code: 'P0002' }, 400);
+        a.verdict = body.p_verdict;
+        return json(a);
+      }
       if (fn === 'apply_photo') {
         const row = {
           id: body.p_id, account_id: ACCOUNT_ID, item_id: body.p_item_id, type: 'photo', note: body.p_note, contam_type: null,
@@ -597,7 +622,7 @@ async function mockSupabase(page: Page, lab: Lab) {
  */
 export const test = base.extend<{ lab: Lab; signedIn: Page }>({
   lab: async ({}, use) => {
-    await use({ items: seedItems(), ...seedRecords(), statsRows: [], members: seedMembers(), strains: seedStrains(), invites: [], shareLinks: [], settings: null, checks: seedChecks(), recipes: seedRecipes(), events: seedEvents(), relabels: [], techniqueChanges: [], inserts: [], rpcCalls: [], status: { open: true, min_app_version: '0.0.0', message: '' }, waitlist: [], flags: [], uploads: [], admin: { isAdmin: false, users: [], waitlist: [], audit: [], flags: [], feedback: [], deletion: null, deletionBlocked: false } });
+    await use({ items: seedItems(), ...seedRecords(), statsRows: [], members: seedMembers(), strains: seedStrains(), invites: [], shareLinks: [], settings: null, checks: seedChecks(), recipes: seedRecipes(), events: seedEvents(), relabels: [], techniqueChanges: [], inserts: [], rpcCalls: [], status: { open: true, min_app_version: '0.0.0', message: '' }, waitlist: [], flags: [], uploads: [], analyses: [], admin: { isAdmin: false, users: [], waitlist: [], audit: [], flags: [], feedback: [], deletion: null, deletionBlocked: false } });
   },
   page: async ({ page, lab }, use) => {
     await mockSupabase(page, lab);
